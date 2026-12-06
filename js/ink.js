@@ -1,0 +1,262 @@
+/* 手書き
+   ・ページの中の data-ink="キー" の部分(週の1日の行・月の1週・日の時間割・メモ欄)が書く場所
+   ・線はその場所の左上からの座標で、幅 408(data-w0 で変更可)を基準にした大きさで保存する。
+     開いた画面と閉じた画面でページの幅が変わっても、同じ場所に同じ形で出る
+   ・Apple Pencil はどこでも書ける(ボタンの上を除く)。指は data-free の場所(メモ欄)だけ書ける */
+'use strict';
+T.ink = (function () {
+  const COLORS = { black: '#1E1E1E', red: '#C23B26' };
+  const WIDTH = 1.7;
+  const W0 = 408;
+  const layers = new Set();
+  let undoList = [];
+
+  // 線を引く(点の真ん中を通る2次曲線でなめらかに)
+  function strokeOn(c, st) {
+    const p = st.p, n = p.length;
+    c.strokeStyle = c.fillStyle = st.c;
+    c.lineWidth = st.w;
+    if (n <= 2) { c.beginPath(); c.arc(p[0], p[1], st.w * 0.6, 0, Math.PI * 2); c.fill(); return; }
+    c.beginPath();
+    c.moveTo(p[0], p[1]);
+    c.lineTo((p[0] + p[2]) / 2, (p[1] + p[3]) / 2);
+    for (let i = 2; i < n - 2; i += 2) c.quadraticCurveTo(p[i], p[i + 1], (p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2);
+    c.lineTo(p[n - 2], p[n - 1]);
+    c.stroke();
+  }
+
+  const bbCache = new WeakMap();
+  function bbox(st) {
+    let b = bbCache.get(st);
+    if (!b) {
+      b = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < st.p.length; i += 2) {
+        b[0] = Math.min(b[0], st.p[i]); b[1] = Math.min(b[1], st.p[i + 1]);
+        b[2] = Math.max(b[2], st.p[i]); b[3] = Math.max(b[3], st.p[i + 1]);
+      }
+      bbCache.set(st, b);
+    }
+    return b;
+  }
+  function near(st, x, y, r) {
+    const b = bbox(st), p = st.p;
+    if (x < b[0] - r || x > b[2] + r || y < b[1] - r || y > b[3] + r) return false;
+    if (p.length <= 2) return Math.hypot(p[0] - x, p[1] - y) <= r;
+    for (let i = 0; i < p.length - 2; i += 2) {
+      const ax = p[i], ay = p[i + 1], dx = p[i + 2] - ax, dy = p[i + 3] - ay;
+      const L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0;
+      if (Math.hypot(ax + t * dx - x, ay + t * dy - y) <= r) return true;
+    }
+    return false;
+  }
+
+  class Layer {
+    constructor(page, opt = {}) {
+      this.page = page;
+      this.opt = opt;
+      this.cv = document.createElement('canvas');
+      this.cv.className = 'ink';
+      this.cv.setAttribute('aria-hidden', 'true');
+      page.appendChild(this.cv);
+      this.ctx = this.cv.getContext('2d');
+      this.regions = [];
+      this.a = null;
+      this.h = { down: e => this.down(e), move: e => this.move(e), up: e => this.up(e) };
+      page.addEventListener('pointerdown', this.h.down);
+      page.addEventListener('pointermove', this.h.move);
+      page.addEventListener('pointerup', this.h.up);
+      page.addEventListener('pointercancel', this.h.up);
+      this.ro = new ResizeObserver(() => this.layout());
+      this.ro.observe(page);
+      layers.add(this);
+    }
+    destroy() {
+      this.page.removeEventListener('pointerdown', this.h.down);
+      this.page.removeEventListener('pointermove', this.h.move);
+      this.page.removeEventListener('pointerup', this.h.up);
+      this.page.removeEventListener('pointercancel', this.h.up);
+      this.ro.disconnect();
+      this.cv.remove();
+      layers.delete(this);
+    }
+
+    // 書く場所の位置を測りなおして、全部描きなおす
+    layout() {
+      if (this.a) return; // 書いている途中は動かさない
+      const r = this.page.getBoundingClientRect();
+      this.r = r;
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const W = Math.ceil(r.width), H = Math.ceil(r.height);
+      if (this.cv.width !== W * dpr || this.cv.height !== H * dpr) {
+        this.cv.width = W * dpr; this.cv.height = H * dpr;
+        this.cv.style.width = W + 'px'; this.cv.style.height = H + 'px';
+      }
+      this.dpr = dpr;
+      this.regions = [...this.page.querySelectorAll('[data-ink]')].map(el => {
+        const b = el.getBoundingClientRect();
+        const w0 = +el.dataset.w0 || W0;
+        return { key: el.dataset.ink, x: b.left - r.left, y: b.top - r.top, w: b.width, h: b.height, s: b.width / w0, free: el.dataset.free };
+      });
+      this.draw();
+    }
+    draw() {
+      const c = this.ctx;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, this.cv.width, this.cv.height);
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      for (const g of this.regions) {
+        const arr = T.store.peek('ink:' + g.key);
+        if (!arr || !arr.length || !g.s) continue;
+        c.setTransform(this.dpr * g.s, 0, 0, this.dpr * g.s, this.dpr * g.x, this.dpr * g.y);
+        for (const st of arr) strokeOn(c, st);
+      }
+      c.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    hit(x, y) {
+      for (const g of this.regions) if (x >= g.x && x <= g.x + g.w && y >= g.y && y <= g.y + g.h) return g;
+      return null;
+    }
+    loc(x, y, g) { return [Math.round((x - g.x) / g.s * 10) / 10, Math.round((y - g.y) / g.s * 10) / 10]; }
+
+    down(e) {
+      if (this.a || e.button > 0) return;
+      const pen = e.pointerType === 'pen';
+      if (pen) T.app.penTick(true);
+      else if (e.pointerType === 'touch' && T.app.penActive()) { e.preventDefault(); return; } // ペンで書いている間の手のひらは無視
+      this.r = this.page.getBoundingClientRect();
+      const x = e.clientX - this.r.left, y = e.clientY - this.r.top;
+      const g = this.hit(x, y);
+      if (!g) return;
+      let draw = false;
+      if (pen) draw = !e.target.closest('button, input, select, textarea, a, label');
+      else if (g.free === 'always') draw = true;
+      else if (g.free !== undefined) draw = e.pointerType === 'mouse' || (T.app.fingerDraws() && !T.app.inEdge(e.clientX));
+      if (!draw) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { this.page.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ }
+      const tool = this.opt.pen || T.state.tool;
+      if (tool === 'eraser' && !this.opt.noErase) {
+        this.a = { erase: true, id: e.pointerId, removed: [], lx: x, ly: y };
+        this.eraseAt(x, y);
+      } else {
+        const st = { c: COLORS[tool] || COLORS.black, w: WIDTH, p: this.loc(x, y, g) };
+        this.a = { id: e.pointerId, g, st };
+        this.piece();
+      }
+    }
+    move(e) {
+      const a = this.a;
+      if (!a || e.pointerId !== a.id) return;
+      e.preventDefault();
+      if (e.pointerType === 'pen') T.app.penTick();
+      const list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+      for (const ev of (list && list.length ? list : [e])) {
+        const x = ev.clientX - this.r.left, y = ev.clientY - this.r.top;
+        if (a.erase) { // 前の位置から今の位置まで、4px ごとに消す(速く動かしても取りこぼさない)
+          const n = Math.max(1, Math.ceil(Math.hypot(x - a.lx, y - a.ly) / 4));
+          for (let i = 1; i <= n; i++) this.eraseAt(a.lx + (x - a.lx) * i / n, a.ly + (y - a.ly) * i / n);
+          a.lx = x; a.ly = y;
+          continue;
+        }
+        const p = this.loc(x, y, a.g), q = a.st.p, n = q.length;
+        if (Math.abs(p[0] - q[n - 2]) + Math.abs(p[1] - q[n - 1]) < 0.8) continue;
+        q.push(p[0], p[1]);
+        this.piece();
+      }
+    }
+    // 書いている線の、いちばん新しい部分だけを描く
+    piece() {
+      const a = this.a, g = a.g, q = a.st.p, n = q.length / 2, c = this.ctx;
+      c.setTransform(this.dpr * g.s, 0, 0, this.dpr * g.s, this.dpr * g.x, this.dpr * g.y);
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      c.strokeStyle = c.fillStyle = a.st.c;
+      c.lineWidth = a.st.w;
+      c.beginPath();
+      if (n === 1) { c.arc(q[0], q[1], a.st.w * 0.6, 0, Math.PI * 2); c.fill(); }
+      else if (n === 2) { c.moveTo(q[0], q[1]); c.lineTo((q[0] + q[2]) / 2, (q[1] + q[3]) / 2); c.stroke(); }
+      else {
+        const i = (n - 2) * 2;
+        c.moveTo((q[i - 2] + q[i]) / 2, (q[i - 1] + q[i + 1]) / 2);
+        c.quadraticCurveTo(q[i], q[i + 1], (q[i] + q[i + 2]) / 2, (q[i + 1] + q[i + 3]) / 2);
+        c.stroke();
+      }
+      c.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    up(e) {
+      const a = this.a;
+      if (!a || e.pointerId !== a.id) return;
+      this.a = null;
+      T.app.suppressClick();
+      if (e.pointerType === 'pen') T.app.penTick();
+      if (a.erase) {
+        if (a.removed.length && !this.opt.noUndo) pushUndo({ t: 'erase', list: a.removed });
+      } else {
+        const k = 'ink:' + a.g.key;
+        const arr = T.store.peek(k) || [];
+        arr.push(a.st);
+        if (this.opt.temp) T.store.temp(k, arr); else T.store.set(k, arr);
+        if (!this.opt.noUndo) pushUndo({ t: 'add', k, st: a.st });
+        if (this.opt.onStroke) this.opt.onStroke();
+      }
+      this.draw();
+    }
+    // 消しゴム: さわった線を1本まるごと消す
+    eraseAt(x, y) {
+      let any = false;
+      for (const g of this.regions) {
+        const k = 'ink:' + g.key, arr = T.store.peek(k);
+        if (!arr || !arr.length) continue;
+        const lx = (x - g.x) / g.s, ly = (y - g.y) / g.s, r = 9 / g.s;
+        let hit = false;
+        for (let i = arr.length - 1; i >= 0; i--) {
+          if (near(arr[i], lx, ly, r)) { this.a.removed.push({ k, st: arr[i], i }); arr.splice(i, 1); hit = true; }
+        }
+        if (hit) { T.store.set(k, arr); any = true; }
+      }
+      if (any) this.draw();
+    }
+  }
+
+  function pushUndo(op) { undoList.push(op); if (undoList.length > 300) undoList.shift(); }
+  function undo() {
+    const op = undoList.pop();
+    if (!op) { T.toast('元に戻せる操作はありません'); return; }
+    if (op.t === 'add') {
+      const arr = T.store.peek(op.k) || [];
+      const i = arr.lastIndexOf(op.st);
+      if (i >= 0) { arr.splice(i, 1); T.store.set(op.k, arr); }
+    } else {
+      for (let j = op.list.length - 1; j >= 0; j--) {
+        const r = op.list[j], arr = T.store.peek(r.k) || [];
+        arr.splice(Math.min(r.i, arr.length), 0, r.st);
+        T.store.set(r.k, arr);
+      }
+    }
+    layers.forEach(l => l.draw());
+  }
+  const clearUndo = () => { undoList = []; };
+
+  // 手書きのやること(線の集まり)を、一覧に入る小さな絵(SVG)にする
+  function svg(ink, h) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const st of ink.p) { const b = bbox(st); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
+    if (!isFinite(x0)) return '';
+    const pad = 3, minH = 26;
+    let vh = y1 - y0 + pad * 2;
+    if (vh < minH) { y0 -= (minH - vh) / 2; vh = minH; }
+    const vx = x0 - pad, vy = y0 - pad, vw = x1 - x0 + pad * 2;
+    const f = v => Math.round(v * 10) / 10;
+    const d = p => {
+      if (p.length <= 2) return `M${f(p[0])} ${f(p[1])}h0.1`;
+      let s = `M${f(p[0])} ${f(p[1])}L${f((p[0] + p[2]) / 2)} ${f((p[1] + p[3]) / 2)}`;
+      for (let i = 2; i < p.length - 2; i += 2) s += `Q${f(p[i])} ${f(p[i + 1])} ${f((p[i] + p[i + 2]) / 2)} ${f((p[i + 1] + p[i + 3]) / 2)}`;
+      return s + `L${f(p[p.length - 2])} ${f(p[p.length - 1])}`;
+    };
+    const w = Math.round(h * vw / vh);
+    return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"/>`).join('')}</svg>`;
+  }
+
+  return { Layer, undo, clearUndo, svg, COLORS };
+})();

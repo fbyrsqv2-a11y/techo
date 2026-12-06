@@ -1,0 +1,202 @@
+/* 画面の中身。各画面は left(左ページ)・right(右ページ=メモ)・keys(手書きの保存キー)を持つ */
+'use strict';
+(function () {
+  const esc = T.esc, pad = T.pad;
+  const TABS = [['month', '月'], ['week', '週'], ['day', '日'], ['todo', 'ToDo']];
+  const LEG = {
+    std: '○ 予定(Google)　・ やること　× 済み　― メモ',
+    month: '○ 予定(Google)　<span class="lgbar"></span> 終日の予定　・ やること　× 済み',
+    todo: '・ やること(タップで ×)　! 大事　― メモ'
+  };
+
+  const tabs = (cur, cls) => `<nav class="${cls || 'tabs'}" aria-label="ページ切替">` +
+    TABS.map(([k, l]) => `<button class="nav${k === cur ? ' on' : ''}" data-act="tab" data-v="${k}"${k === cur ? ' aria-current="page"' : ''}><span class="jp jpc">${l}</span></button>`).join('') + '</nav>';
+
+  const arrows = (unit, extra) => `<div class="arrs">${extra || ''}<button class="arr" data-act="prev" aria-label="前の${unit}">${T.icon.prev}</button><button class="arr" data-act="next" aria-label="次の${unit}">${T.icon.next}</button></div>`;
+
+  // やること・メモの1行
+  const sgOf = it => it.kind === 'note' ? '―' : it.done ? '×' : it.important ? '!' : '・';
+  const cls = it => it.kind !== 'task' ? '' : it.done ? ' done' : it.important ? ' imp' : '';
+  const sgEl = it => it.kind === 'task'
+    ? `<button class="sg" data-act="toggle" data-id="${it.id}" aria-label="${it.done ? '済みを取り消す' : '済みにする'}">${sgOf(it)}</button>`
+    : `<span class="sg">${sgOf(it)}</span>`;
+  const body = (it, h) => it.ink ? T.ink.svg(it.ink, h || 20) : `<span class="tx">${esc(it.title)}</span>`;
+  const itemLine = it => `<p class="it${cls(it)}">${sgEl(it)}<span class="tw" data-act="edit" data-id="${it.id}">${body(it)}</span></p>`;
+  const evLine = e => `<p class="it" data-act="ev" data-id="${esc(e.id)}"><span class="sg">○</span><span class="mono tm">${e.allDay ? 'ALL DAY' : e.start}</span><span class="tw"><span class="tx">${esc(e.title)}</span></span></p>`;
+
+  // 右ページ(メモ)の道具
+  function toolbar(kind) {
+    const t = T.state.tool;
+    const b = (k, inner, label) => `<button class="tool${k === 'eraser' ? ' er' : ''}${t === k ? ' on' : ''}" data-act="tool" data-t="${k}" aria-label="${label}" aria-pressed="${t === k}">${inner}</button>`;
+    const gl = `<button class="gl push" data-act="settings" aria-label="設定(Googleカレンダー・バックアップ)"><span class="mono">GOOGLE</span><span class="jp">${T.data.google ? '✓' : '未接続'}</span></button>`;
+    const add = kind === 'page'
+      ? `<button class="btn" data-act="memoAdd"><span class="jp jpc">＋ ページ</span></button>`
+      : `<button class="btn" data-act="addEvent"><span class="jp jpc">＋ 予定</span></button>`;
+    return `<div class="tb">${b('black', '<span class="dotc k"></span>', '黒のペン')}${b('red', '<span class="dotc r"></span>', '赤のペン')}${b('eraser', T.icon.eraser, '消しゴム')}<button class="tool" data-act="undo" aria-label="元に戻す">${T.icon.undo}</button>${gl}${add}</div>`;
+  }
+  function notes(c, o) {
+    const head = o.head || `<div class="nh"><span class="mono nt">NOTES</span>${c.single ? `<span class="mono ns">${o.sub}</span>` : ''}<span class="jp jpr nl">${o.label}</span></div>`;
+    return toolbar(o.kind) + head + `<div class="notes" data-ink="${o.key}" data-free><div class="legend jp">${o.legend}</div></div>`;
+  }
+
+  function ymLabel(a, b) {
+    const A = T.parse(a), B = T.parse(b), ma = T.MON[A.getMonth()], mb = T.MON[B.getMonth()];
+    if (A.getFullYear() !== B.getFullYear()) return `${ma} ${A.getFullYear()} — ${mb} ${B.getFullYear()}`;
+    return ma !== mb ? `${ma} — ${mb} ${B.getFullYear()}` : `${ma} ${A.getFullYear()}`;
+  }
+
+  /* ---------- 週 ---------- */
+  function weekRow(d, c) {
+    const D = T.parse(d), hol = T.holiday(d), red = D.getDay() === 0 || !!hol;
+    const evs = T.data.eventsOn(d).map(evLine).join('');
+    const its = T.data.itemsOn(d).map(itemLine).join('');
+    return `<div class="row" data-ink="wr:${d}">` +
+      `<button class="dl" data-act="day" data-d="${d}" aria-label="${D.getMonth() + 1}月${D.getDate()}日を開く"><span class="dw${red ? ' red' : ''}">${T.DOW[D.getDay()]}</span><span class="dn${red ? ' red' : ''}">${pad(D.getDate())}</span>${d === c.today ? '<span class="tdy">今日</span>' : ''}</button>` +
+      `<div class="items" data-act="add" data-d="${d}">${hol ? `<p class="hol"><span class="jp">${hol}</span></p>` : ''}${evs}${its}</div>` +
+      `<span class="more mono" hidden></span></div>`;
+  }
+  const week = {
+    keys() {
+      const sw = T.weekStart(T.state.date), k = [];
+      for (let i = 0; i < 7; i++) k.push('wr:' + T.addDays(sw, i));
+      return k.concat('nw:' + sw);
+    },
+    left(c) {
+      const sw = T.weekStart(T.state.date), ew = T.addDays(sw, 6), A = T.parse(sw), B = T.parse(ew);
+      let rows = '';
+      for (let i = 0; i < 7; i++) rows += weekRow(T.addDays(sw, i), c);
+      return (c.single ? '' : tabs('week')) +
+        `<div class="hd"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub">${ymLabel(sw, ew)}<br>${pad(A.getDate())} — ${pad(B.getDate())}</div>${arrows('週')}</div>` +
+        `<div class="wk">${rows}</div>`;
+    },
+    right(c) {
+      const sw = T.weekStart(T.state.date), A = T.parse(sw), B = T.parse(T.addDays(sw, 6));
+      return notes(c, { key: 'nw:' + sw, label: 'この週のメモ', sub: `${T.MON[A.getMonth()]} ${pad(A.getDate())} — ${pad(B.getDate())}`, legend: LEG.std });
+    }
+  };
+
+  /* ---------- 月 ---------- */
+  function monthWeeks() {
+    const ms = T.monthStart(T.state.date), me = T.addDays(T.addMonths(ms, 1), -1), out = [];
+    for (let s = T.weekStart(ms); s <= me; s = T.addDays(s, 7)) out.push(s);
+    return out;
+  }
+  function monthCell(d, m, c) {
+    const D = T.parse(d), hol = T.holiday(d), red = D.getDay() === 0 || !!hol;
+    const num = d === c.today ? `<span class="td">${D.getDate()}</span>` : `${D.getDate()}`;
+    let h = '';
+    for (const e of T.data.eventsOn(d)) h += e.allDay ? `<span class="ca">${esc(e.title)}</span>` : `<span class="ce"><span class="cs">○</span>${esc(e.title)}</span>`;
+    for (const it of T.data.itemsOn(d)) {
+      const k = cls(it), mark = it.kind === 'task' && it.important && !it.done ? '! ' : '';
+      h += it.ink ? `<span class="ch ink${k}">${T.ink.svg(it.ink, 12)}</span>` : `<span class="ch${k}">${mark}${esc(it.title)}</span>`;
+    }
+    return `<div class="mc${d.slice(0, 7) !== m ? ' mo' : ''}" data-act="day" data-d="${d}"><span class="mn${red ? ' red' : ''}">${num}${hol ? `<span class="hn">${hol}</span>` : ''}</span>${h}<span class="cm mono" hidden></span></div>`;
+  }
+  const month = {
+    keys() { return monthWeeks().map(w => 'mr:' + w).concat('nm:' + T.state.date.slice(0, 7)); },
+    left(c) {
+      const ms = T.monthStart(T.state.date), A = T.parse(ms), m = ms.slice(0, 7), ws = monthWeeks();
+      const wd = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x, i) => `<span${i === 0 ? ' class="red"' : ''}>${x}</span>`).join('');
+      const rows = ws.map(w => {
+        let h = '';
+        for (let i = 0; i < 7; i++) h += monthCell(T.addDays(w, i), m, c);
+        return `<div class="mr" data-ink="mr:${w}">${h}</div>`;
+      }).join('');
+      return (c.single ? '' : tabs('month')) +
+        `<div class="hd"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub">${T.MON[A.getMonth()]} ${A.getFullYear()}<br>MONTH</div>${arrows('月')}</div>` +
+        `<div class="wd">${wd}</div><div class="mg" style="grid-template-rows:repeat(${ws.length},minmax(0,1fr))">${rows}</div>`;
+    },
+    right(c) {
+      const A = T.parse(T.monthStart(T.state.date));
+      return notes(c, { key: 'nm:' + T.state.date.slice(0, 7), label: `${A.getMonth() + 1}月のメモ`, sub: `${T.MON[A.getMonth()]} ${A.getFullYear()}`, legend: LEG.month });
+    }
+  };
+
+  /* ---------- 日 ---------- */
+  // 重なった予定を横に並べる
+  function layoutEvents(list) {
+    const ev = list.map(e => { const s = T.toMin(e.start); return { e, s, en: Math.max(T.toMin(e.endTime || e.start), s + 30) }; })
+      .sort((a, b) => a.s - b.s || b.en - a.en);
+    const out = [];
+    let group = [], gEnd = -1;
+    const flush = () => {
+      const cols = [];
+      for (const x of group) {
+        let i = cols.findIndex(end => end <= x.s);
+        if (i < 0) { i = cols.length; cols.push(0); }
+        cols[i] = x.en; x.col = i;
+      }
+      group.forEach(x => { x.cols = cols.length; out.push(x); });
+      group = [];
+    };
+    for (const x of ev) {
+      if (group.length && x.s >= gEnd) { flush(); gEnd = -1; }
+      group.push(x); gEnd = Math.max(gEnd, x.en);
+    }
+    if (group.length) flush();
+    return out;
+  }
+  const day = {
+    keys() { return ['dg:' + T.state.date, 'nd:' + T.state.date]; },
+    left(c) {
+      const d = T.state.date, D = T.parse(d), hol = T.holiday(d), red = D.getDay() === 0 || !!hol;
+      const evs = T.data.eventsOn(d), all = evs.filter(e => e.allDay), timed = evs.filter(e => !e.allDay);
+      const ad = (hol ? `<span class="jp hol">${hol}</span>` : '') + (all.length
+        ? all.map(e => `<button class="adb" data-act="ev" data-id="${esc(e.id)}"><span class="jp">${esc(e.title)}</span></button>`).join('')
+        : (hol ? '' : '<span class="jp none">終日の予定なし</span>'));
+      // 時間割は 8時〜20時。高さ 324 を基準にした % で置く(幅に合わせて縦横同じ比率で縮む)
+      const Y = min => 6 + (min - 480) / 60 * 26;
+      const P = y => (y / 324 * 100).toFixed(3) + '%';
+      let g = '';
+      for (let h = 8; h <= 20; h++) { const y = 6 + (h - 8) * 26; g += `<div class="hr" style="top:${P(y)}"></div><span class="hl mono" style="top:${P(y)}">${pad(h)}</span>`; }
+      const blocks = layoutEvents(timed).map(({ e, s, en, col, cols }) => {
+        let top = Y(Math.max(s, 480)), bot = Y(Math.min(en, 1200));
+        if (bot - top < 22) { if (top > 296) top = 296; bot = top + 22; }
+        const hgt = bot - top, two = hgt >= 46;
+        const time = two && e.endTime ? `${e.start} — ${e.endTime}` : e.start;
+        const pos = `top:${P(top)};height:${P(hgt)};left:calc(10.8% + 89.2% * ${col} / ${cols});width:calc(89.2% / ${cols} - ${cols > 1 ? 3 : 0}px)`;
+        return `<div class="eb${two ? '' : ' one'}" data-act="ev" data-id="${esc(e.id)}" style="${pos}"><span class="mono">○ ${time}</span><span class="jp t">${esc(e.title)}</span>${!two && e.note && cols === 1 ? `<span class="jp jpr nt">${esc(e.note)}</span>` : ''}</div>`;
+      }).join('');
+      const items = T.data.itemsOn(d).map(itemLine).join('');
+      return (c.single ? '' : tabs('day')) +
+        `<div class="hd"><h1 class="mono big${red ? ' red' : ''}">${D.getDate()}</h1><div class="mono sub">${T.DOW[D.getDay()]}<br>${T.MON[D.getMonth()]} ${D.getFullYear()}</div>${arrows('日', '<button class="btn sm" data-act="today"><span class="jp jpc">今日</span></button>')}</div>` +
+        `<div class="ad"><span class="mono adl">ALL DAY</span>${ad}</div>` +
+        `<div class="tg" data-ink="dg:${d}">${g}${blocks}</div>` +
+        `<div class="tdh"><span class="mono">TODAY</span><span class="jp jpr lbl">この日のやること</span><button class="plus" data-act="add" data-d="${d}" aria-label="この日のやることを追加">＋</button></div>` +
+        `<div class="tl" data-act="add" data-d="${d}">${items || '<p class="empty"><span class="jp">まだありません(タップで追加)</span></p>'}</div>`;
+    },
+    right(c) {
+      const D = T.parse(T.state.date);
+      return notes(c, { key: 'nd:' + T.state.date, label: `${D.getMonth() + 1}月${D.getDate()}日のメモ`, sub: `${T.MON[D.getMonth()]} ${pad(D.getDate())}`, legend: LEG.std });
+    }
+  };
+
+  /* ---------- ToDo ---------- */
+  const todo = {
+    keys() { return ['memo:' + T.data.memos[T.state.memo]]; },
+    left(c) {
+      const tasks = T.data.items.filter(i => i.kind === 'task');
+      const due = tasks.filter(i => !i.done && i.date).sort((a, b) => a.date.localeCompare(b.date) || a.created - b.created);
+      const some = tasks.filter(i => !i.done && !i.date).sort((a, b) => a.created - b.created);
+      const doneAll = tasks.filter(i => i.done);
+      const done = doneAll.slice().sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 30);
+      const row = it => {
+        const warn = !it.done && (it.important || (it.date && it.date < c.today));
+        return `<div class="ti${cls(it)}">${sgEl(it)}<span class="tw" data-act="edit" data-id="${it.id}">${body(it, 22)}</span>${it.date ? `<span class="dd${warn ? ' red' : ''}">${it.date.slice(5, 7)}/${it.date.slice(8, 10)}</span>` : ''}</div>`;
+      };
+      const sec = (en, ja, list) => `<div class="sh"><span class="mono">${en}</span><span class="sj">${ja}</span></div>` +
+        (list.length ? list.map(row).join('') : '<p class="empty"><span class="jp">なし</span></p>');
+      return (c.single ? '' : tabs('todo')) +
+        `<div class="hd"><h1 class="mono big todo">TO DO</h1><div class="mono sub">${due.length + some.length} OPEN<br>${doneAll.length} DONE</div></div>` +
+        `<div class="tdl">${sec('DUE', '期限あり', due)}${sec('SOMEDAY', 'いつか', some)}${sec('DONE', '済み', done)}</div>` +
+        `<div class="adds"><button class="add" data-act="addTask"><span class="jp jpc">＋ キーボードで追加</span></button><button class="add" data-act="addInk">${T.icon.pen}<span class="jp jpc">手書きで追加</span></button></div>`;
+    },
+    right(c) {
+      const n = T.data.memos.length, i = T.state.memo;
+      const head = `<div class="nh"><span class="mono nt">MEMO</span><span class="jp nl0">日付のないメモ帳</span><div class="mp"><button class="arr" data-act="memoPrev" aria-label="前のページ"${i <= 0 ? ' disabled' : ''}>${T.icon.prev}</button><span class="mono">${i + 1} / ${n}</span><button class="arr" data-act="memoNext" aria-label="次のページ"${i >= n - 1 ? ' disabled' : ''}>${T.icon.next}</button></div></div>`;
+      return notes(c, { key: 'memo:' + T.data.memos[i], legend: LEG.todo, kind: 'page', head });
+    }
+  };
+
+  T.views = { month, week, day, todo, tabs };
+})();

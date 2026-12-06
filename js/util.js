@@ -1,0 +1,46 @@
+/* 共通の小さな道具(日付・文字・アイコン) */
+'use strict';
+const T = window.T = {};
+T.VERSION = '0.1.0';
+
+// 画面の状態。view = month | week | day | todo、date = 表示の基準日('YYYY-MM-DD')
+T.state = { view: 'week', date: '', side: 'L', tool: 'black', memo: 0, mode: 'spread' };
+
+T.esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+T.uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+T.pad = n => String(n).padStart(2, '0');
+
+// 日付は 'YYYY-MM-DD' の文字列で持つ(文字列のまま大小比較できる)
+T.ymd = d => `${d.getFullYear()}-${T.pad(d.getMonth() + 1)}-${T.pad(d.getDate())}`;
+T.parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+T.today = () => T.ymd(new Date());
+T.addDays = (s, n) => { const d = T.parse(s); d.setDate(d.getDate() + n); return T.ymd(d); };
+T.addMonths = (s, n) => { const d = T.parse(s); return T.ymd(new Date(d.getFullYear(), d.getMonth() + n, 1)); };
+T.weekStart = s => { const d = T.parse(s); d.setDate(d.getDate() - d.getDay()); return T.ymd(d); }; // 日曜はじまり
+T.monthStart = s => s.slice(0, 8) + '01';
+T.dow = s => T.parse(s).getDay();
+T.MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+T.DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+T.DOWJ = ['日', '月', '火', '水', '木', '金', '土'];
+T.md = s => `${+s.slice(5, 7)}/${+s.slice(8, 10)}(${T.DOWJ[T.dow(s)]})`;
+T.toMin = t => { if (!t) return 0; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+T.fromMin = n => { n = Math.max(0, Math.min(n, 23 * 60 + 59)); return `${T.pad(Math.floor(n / 60))}:${T.pad(n % 60)}`; };
+
+T.toast = (msg, ms = 2600) => {
+  const el = document.querySelector('.toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(T._toastTimer);
+  T._toastTimer = setTimeout(() => el.classList.remove('on'), ms);
+};
+
+const svg = (w, sw, d) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+T.icon = {
+  prev: svg(18, 1.8, '<path d="M15 6l-6 6 6 6"/>'),
+  next: svg(18, 1.8, '<path d="M9 6l6 6-6 6"/>'),
+  eraser: svg(18, 1.6, '<path d="M8 20h12"/><path d="M4.5 14.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 18H8z"/>'),
+  undo: svg(18, 1.6, '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'),
+  pen: svg(16, 1.6, '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>'),
+  close: svg(18, 1.6, '<path d="M6 6l12 12M18 6L6 18"/>')
+};

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>手帳</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="手帳">
+<meta name="theme-color" content="#E4E0D8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;500;600&amp;family=IBM+Plex+Sans+JP:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script src="js/util.js" defer></script>
+<script src="js/holidays.js" defer></script>
+<script src="js/store.js" defer></script>
+<script src="js/sample.js" defer></script>
+<script src="js/data.js" defer></script>
+<script src="js/ink.js" defer></script>
+<script src="js/views.js" defer></script>
+<script src="js/sheets.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<div id="app" class="spread">
+  <div class="vp">
+    <div class="track">
+      <section class="pg L" aria-label="左のページ"><div class="pb"></div></section>
+      <div class="fold" aria-hidden="true"></div>
+      <section class="pg R" aria-label="右のページ(メモ)"><div class="pb"></div></section>
+    </div>
+  </div>
+  <div class="below"></div>
+</div>
+<div class="toast" role="status" aria-live="polite"></div>
+<noscript>この手帳は JavaScript を使います。</noscript>
+</body>
+</html>
