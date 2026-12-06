@@ -1,7 +1,7 @@
 /* 共通の小さな道具(日付・文字・アイコン) */
 'use strict';
 const T = window.T = {};
-T.VERSION = '0.1.1';
+T.VERSION = '0.1.2';
 
 // 画面の状態。view = month | week | day | todo、date = 表示の基準日('YYYY-MM-DD')
 T.state = { view: 'week', date: '', side: 'L', tool: 'black', memo: 0, mode: 'spread' };

@@ -1,5 +1,5 @@
 /* オフラインでも開けるようにする。ファイルを直したら CACHE の番号を上げる */
-const CACHE = 'techo-v2';
+const CACHE = 'techo-v3';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/util.js', 'js/holidays.js', 'js/store.js', 'js/sample.js', 'js/data.js',
@@ -8,7 +8,8 @@ const SHELL = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // ブラウザが覚えている古いファイルを使わず、必ずサーバーから取る
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -17,7 +18,7 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
-// 手元にあればすぐ返し、裏で新しいものを取りに行く(フォントも同じ)
+// 手元にあればすぐ返し、裏で新しいものを取りに行く(フォントも同じ)。アプリのファイルは毎回サーバーに確かめる
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -26,7 +27,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin && !font) return;
   e.respondWith(caches.open(CACHE).then(async c => {
     const hit = await c.match(req, { ignoreSearch: !font });
-    const net = fetch(req).then(res => {
+    const net = fetch(font ? req : new Request(req, { cache: 'no-cache' })).then(res => {
       if (res.ok || res.type === 'opaque') c.put(req, res.clone());
       return res;
     }).catch(() => hit || Response.error());
