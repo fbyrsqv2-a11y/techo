@@ -32,7 +32,12 @@
   }
 
   // 横幅 760 以上の横長 = 開いた画面(見開き)、それ以外 = 閉じた画面(1ページ)
-  const detectMode = () => ((innerWidth >= 760 && innerWidth > innerHeight) || innerWidth >= 1000) ? 'spread' : 'single';
+  // 指で拡大しても変わらない画面の大きさで決める(iPhone の Safari の innerWidth は拡大すると小さくなる)
+  const screenSize = () => [document.documentElement.clientWidth, document.documentElement.clientHeight];
+  const detectMode = () => {
+    const [w, h] = screenSize();
+    return ((w >= 760 && w > h) || w >= 1000) ? 'spread' : 'single';
+  };
 
   async function render() {
     const my = ++tok;
@@ -216,15 +221,20 @@
     document.addEventListener('pointerdown', () => { suppressUntil = 0; }, true);
     document.addEventListener('click', onClick, true);
     bindSwipe();
-    let rt;
+    let rt, zt, size = screenSize().join('x');
     addEventListener('resize', () => {
       clearTimeout(rt);
       rt = setTimeout(() => {
+        const now = screenSize().join('x');
+        if (now === size) return; // 指で拡大しただけ(画面の大きさは同じ)
+        size = now;
         const m = detectMode();
         if (m !== S.mode) { S.mode = m; S.side = 'L'; T.sheets.close(); }
         render();
       }, 120);
     });
+    // 指で拡大・縮小したら、手書きをその細かさで描きなおす
+    if (window.visualViewport) visualViewport.addEventListener('resize', () => { clearTimeout(zt); zt = setTimeout(T.ink.relayoutAll, 150); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && T.today() !== shownDay) render(); });
     if (document.fonts) {
       document.fonts.ready.then(relayout);

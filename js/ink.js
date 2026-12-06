@@ -8,8 +8,18 @@ T.ink = (function () {
   const COLORS = { black: '#1E1E1E', red: '#C23B26' };
   const WIDTH = 1.7;
   const W0 = 408;
+  const MAX_PX = 8e6; // キャンバス1枚の画素数の上限(iPhone のメモリ対策)
+  const CONTROLS = 'button, input, select, textarea, a, label';
   const layers = new Set();
   let undoList = [];
+
+  // 画面の細かさ × 指で拡大した倍率。拡大しても線がぼやけないように描く
+  function pixelRatio(W, H) {
+    const zoom = (window.visualViewport && visualViewport.scale) || 1;
+    const want = (window.devicePixelRatio || 1) * Math.max(1, zoom);
+    return Math.max(1, Math.min(want, Math.sqrt(MAX_PX / Math.max(1, W * H)), 8));
+  }
+  const stylus = e => [...e.changedTouches].some(t => t.touchType === 'stylus');
 
   // 線を引く(点の真ん中を通る2次曲線でなめらかに)
   function strokeOn(c, st) {
@@ -62,11 +72,18 @@ T.ink = (function () {
       this.ctx = this.cv.getContext('2d');
       this.regions = [];
       this.a = null;
-      this.h = { down: e => this.down(e), move: e => this.move(e), up: e => this.up(e) };
+      this.h = {
+        down: e => this.down(e), move: e => this.move(e), up: e => this.up(e), cancel: e => this.cancel(e),
+        // Apple Pencil の入力を iPhone(スクリブルなど)に先に取られないようにする。書く場所の上だけ
+        ts: e => { if (stylus(e) && e.target.closest('[data-ink]') && !e.target.closest(CONTROLS)) e.preventDefault(); },
+        tm: e => { if (this.a && stylus(e)) e.preventDefault(); }
+      };
       page.addEventListener('pointerdown', this.h.down);
       page.addEventListener('pointermove', this.h.move);
       page.addEventListener('pointerup', this.h.up);
-      page.addEventListener('pointercancel', this.h.up);
+      page.addEventListener('pointercancel', this.h.cancel);
+      page.addEventListener('touchstart', this.h.ts, { passive: false });
+      page.addEventListener('touchmove', this.h.tm, { passive: false });
       this.ro = new ResizeObserver(() => this.layout());
       this.ro.observe(page);
       layers.add(this);
@@ -75,7 +92,9 @@ T.ink = (function () {
       this.page.removeEventListener('pointerdown', this.h.down);
       this.page.removeEventListener('pointermove', this.h.move);
       this.page.removeEventListener('pointerup', this.h.up);
-      this.page.removeEventListener('pointercancel', this.h.up);
+      this.page.removeEventListener('pointercancel', this.h.cancel);
+      this.page.removeEventListener('touchstart', this.h.ts);
+      this.page.removeEventListener('touchmove', this.h.tm);
       this.ro.disconnect();
       this.cv.remove();
       layers.delete(this);
@@ -83,16 +102,17 @@ T.ink = (function () {
 
     // 書く場所の位置を測りなおして、全部描きなおす
     layout() {
-      if (this.a) return; // 書いている途中は動かさない
+      if (this.a) { this.stale = true; return; } // 書いている途中は動かさない(書き終わってから)
+      this.stale = false;
       const r = this.page.getBoundingClientRect();
       this.r = r;
-      const dpr = Math.min(window.devicePixelRatio || 1, 3);
-      const W = Math.ceil(r.width), H = Math.ceil(r.height);
-      if (this.cv.width !== W * dpr || this.cv.height !== H * dpr) {
-        this.cv.width = W * dpr; this.cv.height = H * dpr;
+      const W = Math.max(1, Math.ceil(r.width)), H = Math.max(1, Math.ceil(r.height));
+      const k = pixelRatio(W, H), cw = Math.round(W * k), ch = Math.round(H * k);
+      if (this.cv.width !== cw || this.cv.height !== ch) {
+        this.cv.width = cw; this.cv.height = ch;
         this.cv.style.width = W + 'px'; this.cv.style.height = H + 'px';
       }
-      this.dpr = dpr;
+      this.dpr = cw / W;
       this.regions = [...this.page.querySelectorAll('[data-ink]')].map(el => {
         const b = el.getBoundingClientRect();
         const w0 = +el.dataset.w0 || W0;
@@ -120,8 +140,13 @@ T.ink = (function () {
     loc(x, y, g) { return [Math.round((x - g.x) / g.s * 10) / 10, Math.round((y - g.y) / g.s * 10) / 10]; }
 
     down(e) {
-      if (this.a || e.button > 0) return;
+      if (e.button > 0) return;
       const pen = e.pointerType === 'pen';
+      if (this.a) {
+        // 前のペンの「書き終わり」が届かなかったときは、そこで書き終えて次の線を始める(手のひら・2本目の指は無視)
+        if (!pen || !this.a.pen || e.pointerId === this.a.id) return;
+        this.finish();
+      }
       if (pen) T.app.penTick(true);
       else if (e.pointerType === 'touch' && T.app.penActive()) { e.preventDefault(); return; } // ペンで書いている間の手のひらは無視
       this.r = this.page.getBoundingClientRect();
@@ -138,11 +163,11 @@ T.ink = (function () {
       try { this.page.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ }
       const tool = this.opt.pen || T.state.tool;
       if (tool === 'eraser' && !this.opt.noErase) {
-        this.a = { erase: true, id: e.pointerId, removed: [], lx: x, ly: y };
+        this.a = { erase: true, id: e.pointerId, pen, removed: [], lx: x, ly: y };
         this.eraseAt(x, y);
       } else {
         const st = { c: COLORS[tool] || COLORS.black, w: WIDTH, p: this.loc(x, y, g) };
-        this.a = { id: e.pointerId, g, st };
+        this.a = { id: e.pointerId, pen, g, st };
         this.piece();
       }
     }
@@ -187,9 +212,21 @@ T.ink = (function () {
     up(e) {
       const a = this.a;
       if (!a || e.pointerId !== a.id) return;
+      if (e.pointerType === 'pen') T.app.penTick();
+      this.finish();
+    }
+    // 途中で取り消された: 指の線は捨てる(2本指で拡大しはじめたときなど)。ペンと消しゴムはそこまでを残す
+    cancel(e) {
+      const a = this.a;
+      if (!a || e.pointerId !== a.id) return;
+      if (a.pen || a.erase) { this.finish(); return; }
+      this.a = null;
+      if (this.stale) this.layout(); else this.draw();
+    }
+    finish() {
+      const a = this.a;
       this.a = null;
       T.app.suppressClick();
-      if (e.pointerType === 'pen') T.app.penTick();
       if (a.erase) {
         if (a.removed.length && !this.opt.noUndo) pushUndo({ t: 'erase', list: a.removed });
       } else {
@@ -200,7 +237,7 @@ T.ink = (function () {
         if (!this.opt.noUndo) pushUndo({ t: 'add', k, st: a.st });
         if (this.opt.onStroke) this.opt.onStroke();
       }
-      this.draw();
+      if (this.stale) this.layout(); else this.draw();
     }
     // 消しゴム: さわった線を1本まるごと消す
     eraseAt(x, y) {
@@ -237,6 +274,7 @@ T.ink = (function () {
     layers.forEach(l => l.draw());
   }
   const clearUndo = () => { undoList = []; };
+  const relayoutAll = () => layers.forEach(l => l.layout());
 
   // 手書きのやること(線の集まり)を、一覧に入る小さな絵(SVG)にする
   function svg(ink, h) {
@@ -258,5 +296,5 @@ T.ink = (function () {
     return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"/>`).join('')}</svg>`;
   }
 
-  return { Layer, undo, clearUndo, svg, COLORS };
+  return { Layer, undo, clearUndo, relayoutAll, svg, COLORS };
 })();

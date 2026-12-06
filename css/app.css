@@ -39,7 +39,7 @@ p { margin: 0; }
 .vp { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .track { position: absolute; inset: 0; display: flex; }
 .pg {
-  position: relative; min-width: 0; overflow: hidden; touch-action: none;
+  position: relative; min-width: 0; overflow: hidden; touch-action: pinch-zoom;
   background-color: var(--paper); background-image: var(--dots), var(--grain);
   background-size: 16px 16px, 180px 180px; background-position: 8px 8px, 0 0;
 }
@@ -171,11 +171,11 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .tdh .mono { font-size: 13px; letter-spacing: .06em; }
 .lbl { margin-left: auto; font-size: 11.5px; color: var(--g3); }
 .plus { width: 28px; height: 24px; margin: -6px -1px -4px 0; font-size: 17px; line-height: 1; }
-.tl { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 3px; padding: 6px 0 4px; }
+.tl { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y pinch-zoom; display: flex; flex-direction: column; gap: 3px; padding: 6px 0 4px; }
 .single .tl { padding-bottom: 8px; }
 
 /* ---------- ToDo ---------- */
-.tdl { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; }
+.tdl { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y pinch-zoom; display: flex; flex-direction: column; }
 .sh { height: 26px; flex-shrink: 0; padding-bottom: 4px; border-bottom: 1px solid var(--ink); display: flex; align-items: flex-end; gap: 8px; }
 .sh ~ .sh { margin-top: 14px; }
 .sh .mono { font-size: 13px; font-weight: 600; letter-spacing: .1em; }
