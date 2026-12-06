@@ -2,8 +2,9 @@
 'use strict';
 (function () {
   const S = T.state;
-  let app, vp, track, pgL, pgR, bodyL, bodyR, below, layerL, layerR;
-  let suppressUntil = 0, lastPen = -1e9, tok = 0, lastKeys = '', shownDay = '';
+  const COVER = 'techo-cover'; // 表紙を出さないときだけ 'off'(読み込みを待たずに決めたいので localStorage に置く)
+  let app, vp, track, pgL, pgR, bodyL, bodyR, below, ttabs, idx, layerL, layerR;
+  let suppressUntil = 0, lastPen = -1e9, tok = 0, lastKeys = '', shownDay = '', pop = null;
 
   T.app = {
     render,
@@ -16,8 +17,25 @@
       if (S.mode !== 'single') return false;
       const r = vp.getBoundingClientRect();
       return x - r.left < 24 || r.right - x < 24;
-    }
+    },
+    coverOn() { try { return localStorage.getItem(COVER) !== 'off'; } catch (e) { return true; } },
+    setCover(on) { try { if (on) localStorage.removeItem(COVER); else localStorage.setItem(COVER, 'off'); } catch (e) { /* 保存できなくても動く */ } }
   };
+
+  // 表紙: アプリを開いたときに出して、タップで開く
+  function setupCover() {
+    const cv = document.getElementById('cover');
+    if (!cv) return;
+    if (!T.app.coverOn()) { cv.remove(); return; }
+    cv.querySelector('.cv-y').textContent = T.today().slice(0, 4);
+    const open = () => {
+      if (cv.classList.contains('open')) return;
+      cv.classList.add('open');
+      setTimeout(() => cv.remove(), 650);
+    };
+    cv.addEventListener('click', open);
+    cv.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  }
 
   // はじめて Apple Pencil を使ったら、指は操作だけにする
   function noticePen() {
@@ -50,10 +68,14 @@
     if (sig !== lastKeys) { T.ink.clearUndo(); lastKeys = sig; }
     const c = { single: S.mode === 'single', today: T.today() };
     shownDay = c.today;
+    if (S.view !== 'todo') S.cal = S.view;
+    closePop();
     app.className = `${S.mode} side-${S.side} v-${S.view}`;
     bodyL.innerHTML = V.left(c);
     bodyR.innerHTML = V.right(c);
     below.innerHTML = c.single ? belowHtml() : '';
+    ttabs.innerHTML = c.single ? '' : T.views.topTabs(S.view);
+    idx.innerHTML = T.views.index(c);
     relayout();
   }
 
@@ -88,12 +110,55 @@
   function flip(side) {
     if (S.mode !== 'single' || side === S.side) return;
     S.side = side;
+    closePop();
     app.classList.toggle('side-L', side === 'L');
     app.classList.toggle('side-R', side === 'R');
     below.innerHTML = belowHtml();
+    idx.innerHTML = T.views.index({ single: true, today: T.today() }); // MEMO のつめを付けかえる
   }
 
   function go(o) { Object.assign(S, o); render(); }
+
+  // 月のつめ: いまの画面(週・日・月)のまま、その月へ。ToDo からは最後に見た暦の画面へ
+  function jumpMonth(y, m) {
+    const view = S.view === 'todo' ? S.cal : S.view;
+    const first = `${y}-${T.pad(m + 1)}-01`, t = T.today();
+    let d = t.slice(0, 7) === first.slice(0, 7) ? t : first;
+    // 週は「その月の中で始まる最初の週」へ(1日が日曜でないと、1日を含む週は前の月の週になるため)
+    if (view === 'week' && d === first && T.weekStart(d) < first) d = T.addDays(T.weekStart(d), 7);
+    go({ view, date: d, side: 'L' });
+  }
+
+  // ペン・消しゴムの太さの窓(選んでいる道具をもう一度押すと出る)
+  function closePop() {
+    if (!pop) return;
+    pop.el.remove();
+    pop.btn.setAttribute('aria-expanded', 'false');
+    pop = null;
+  }
+  function openPop(btn) {
+    closePop();
+    const er = S.tool === 'eraser', st = T.data.settings, cur = (er ? st.eraserSize : st.penSize) || 'm';
+    const list = er ? [['s', '小', 8], ['m', '中', 16], ['l', '大', 28]] : [['s', '細', 3], ['m', '中', 5], ['l', '太', 9]];
+    const page = btn.closest('.pg'), b = btn.getBoundingClientRect(), r = page.getBoundingClientRect();
+    const left = Math.max(4, b.left - r.left - 10);
+    const el = document.createElement('div');
+    el.className = 'szp' + (er ? ' er' : S.tool === 'red' ? ' r' : '');
+    el.setAttribute('role', 'group');
+    el.setAttribute('aria-label', er ? '消しゴムの大きさ' : 'ペンの太さ');
+    el.style.left = left + 'px';
+    el.style.top = (b.bottom - r.top + 8) + 'px';
+    el.style.setProperty('--ax', (b.left - r.left + b.width / 2 - left - 5) + 'px');
+    el.innerHTML = list.map(([k, l, d]) => `<button class="sz${k === cur ? ' on' : ''}" data-act="size" data-s="${k}" aria-pressed="${k === cur}" aria-label="${l}"><b><i style="width:${d}px;height:${d}px"></i></b><span class="jp jpc">${l}</span></button>`).join('');
+    page.appendChild(el);
+    btn.setAttribute('aria-expanded', 'true');
+    pop = { el, btn };
+  }
+  function setSize(s) {
+    T.data.settings[S.tool === 'eraser' ? 'eraserSize' : 'penSize'] = s;
+    T.data.saveSettings();
+    closePop();
+  }
 
   function step(dir) {
     if (S.view === 'month') {
@@ -115,6 +180,7 @@
   }
 
   function setTool(t) {
+    closePop();
     S.tool = t;
     app.querySelectorAll('.tool[data-t]').forEach(b => {
       b.classList.toggle('on', b.dataset.t === t);
@@ -138,7 +204,8 @@
     const a = el.dataset.act, d = el.dataset.d, id = el.dataset.id;
     if (a.startsWith('sh-')) { T.sheets.act(a, el); return; }
     switch (a) {
-      case 'tab': go({ view: el.dataset.v, side: 'L' }); break;
+      case 'tab': go({ view: el.dataset.v, side: el.dataset.side || 'L' }); break;
+      case 'month': jumpMonth(+el.dataset.y, +el.dataset.m); break;
       case 'prev': step(-1); break;
       case 'next': step(1); break;
       case 'today': go({ date: T.today() }); break;
@@ -150,7 +217,12 @@
       case 'edit': T.sheets.item({ id }); break;
       case 'ev': T.sheets.event({ id, side: el.closest('.R') ? 'R' : 'L' }); break;
       case 'addEvent': T.sheets.event({ date: eventDate(), side: 'R' }); break;
-      case 'tool': setTool(el.dataset.t); break;
+      case 'tool':
+        if (el.dataset.t !== S.tool) setTool(el.dataset.t);
+        else if (pop) closePop();
+        else openPop(el);
+        break;
+      case 'size': setSize(el.dataset.s); break;
       case 'undo': T.ink.undo(); break;
       case 'settings': T.sheets.settings(); break;
       case 'flip': flip(S.side === 'L' ? 'R' : 'L'); break;
@@ -203,6 +275,7 @@
   }
 
   async function boot() {
+    setupCover();
     app = document.getElementById('app');
     vp = app.querySelector('.vp');
     track = app.querySelector('.track');
@@ -211,6 +284,8 @@
     bodyL = pgL.querySelector('.pb');
     bodyR = pgR.querySelector('.pb');
     below = app.querySelector('.below');
+    ttabs = app.querySelector('.ttabs');
+    idx = app.querySelector('.idx');
     S.date = T.today();
     await T.store.init();
     await T.data.load();
@@ -218,7 +293,10 @@
     layerL = new T.ink.Layer(pgL);
     layerR = new T.ink.Layer(pgR);
     // 書いた・めくった操作から出るタップだけを捨てる(次に触れたら元に戻す)
-    document.addEventListener('pointerdown', () => { suppressUntil = 0; }, true);
+    document.addEventListener('pointerdown', e => {
+      suppressUntil = 0;
+      if (pop && !pop.el.contains(e.target) && !pop.btn.contains(e.target)) closePop(); // 太さの窓の外にさわったら閉じる
+    }, true);
     document.addEventListener('click', onClick, true);
     bindSwipe();
     let rt, zt, size = screenSize().join('x');

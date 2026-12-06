@@ -202,6 +202,7 @@ T.sheets = (function () {
     const html = () => hd('SETTINGS', '設定') +
       `<div class="set"><div class="k2 jp">Googleカレンダー</div><p class="note-txt">まだつないでいません。いまはサンプルの予定を表示しています。つなぐ機能は次の段階で作ります。</p></div>` +
       `<div class="set">${chk('sh-finger', st.fingerDraw, 'メモのページで指でも書く')}<p class="note-txt">Apple Pencil を使うときはオフがおすすめです(指はページめくりなどの操作だけになります)。</p></div>` +
+      `<div class="set">${chk('sh-cover', T.app.coverOn(), '開いたときに表紙を出す')}</div>` +
       `<div class="set"><div class="k2 jp">サンプル</div>` + (st.sample
         ? `<button class="btn wide${armed ? ' warn' : ''}" data-act="sh-sample-off"><span class="jp jpc">${armed ? 'もう一度押すと消します' : 'サンプルの予定とやることを消す'}</span></button>`
         : `<button class="btn wide" data-act="sh-sample-on"><span class="jp jpc">サンプルを表示する</span></button>`) + `</div>` +
@@ -214,6 +215,7 @@ T.sheets = (function () {
     const redraw = () => { el.innerHTML = html(); };
     const onAct = async a => {
       if (a === 'sh-finger') { st.fingerDraw = !st.fingerDraw; T.data.saveSettings(); redraw(); }
+      else if (a === 'sh-cover') { T.app.setCover(!T.app.coverOn()); redraw(); }
       else if (a === 'sh-sample-off') {
         if (!armed) { armed = true; redraw(); return; }
         T.data.setSample(false); armed = false; redraw(); T.app.render(); T.toast('サンプルを消しました');

@@ -6,7 +6,9 @@
 'use strict';
 T.ink = (function () {
   const COLORS = { black: '#1E1E1E', red: '#C23B26' };
-  const WIDTH = 1.7;
+  // 太さ: ペンは線の太さ(基準幅 408 のとき)、消しゴムは当たりの半径(画面の長さ)。s 細・小 / m 中 / l 太・大
+  const SIZES = { pen: { s: 1, m: 1.7, l: 3.2 }, eraser: { s: 5, m: 9, l: 16 } };
+  const size = kind => { const st = T.data.settings || {}; return SIZES[kind][st[kind + 'Size']] || SIZES[kind].m; };
   const W0 = 408;
   const MAX_PX = 8e6; // キャンバス1枚の画素数の上限(iPhone のメモリ対策)
   const CONTROLS = 'button, input, select, textarea, a, label';
@@ -152,9 +154,9 @@ T.ink = (function () {
       this.r = this.page.getBoundingClientRect();
       const x = e.clientX - this.r.left, y = e.clientY - this.r.top;
       const g = this.hit(x, y);
-      if (!g) return;
+      if (!g || e.target.closest(CONTROLS)) return; // ボタンの上(太さの窓など)では書かない
       let draw = false;
-      if (pen) draw = !e.target.closest('button, input, select, textarea, a, label');
+      if (pen) draw = true;
       else if (g.free === 'always') draw = true;
       else if (g.free !== undefined) draw = e.pointerType === 'mouse' || (T.app.fingerDraws() && !T.app.inEdge(e.clientX));
       if (!draw) return;
@@ -166,7 +168,7 @@ T.ink = (function () {
         this.a = { erase: true, id: e.pointerId, pen, removed: [], lx: x, ly: y };
         this.eraseAt(x, y);
       } else {
-        const st = { c: COLORS[tool] || COLORS.black, w: WIDTH, p: this.loc(x, y, g) };
+        const st = { c: COLORS[tool] || COLORS.black, w: size('pen'), p: this.loc(x, y, g) };
         this.a = { id: e.pointerId, pen, g, st };
         this.piece();
       }
@@ -242,10 +244,11 @@ T.ink = (function () {
     // 消しゴム: さわった線を1本まるごと消す
     eraseAt(x, y) {
       let any = false;
+      const R = size('eraser');
       for (const g of this.regions) {
         const k = 'ink:' + g.key, arr = T.store.peek(k);
         if (!arr || !arr.length) continue;
-        const lx = (x - g.x) / g.s, ly = (y - g.y) / g.s, r = 9 / g.s;
+        const lx = (x - g.x) / g.s, ly = (y - g.y) / g.s, r = R / g.s;
         let hit = false;
         for (let i = arr.length - 1; i >= 0; i--) {
           if (near(arr[i], lx, ly, r)) { this.a.removed.push({ k, st: arr[i], i }); arr.splice(i, 1); hit = true; }
@@ -296,5 +299,5 @@ T.ink = (function () {
     return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"/>`).join('')}</svg>`;
   }
 
-  return { Layer, undo, clearUndo, relayoutAll, svg, COLORS };
+  return { Layer, undo, clearUndo, relayoutAll, svg, COLORS, SIZES };
 })();
