@@ -68,7 +68,7 @@
     if (sig !== lastKeys) { T.ink.clearUndo(); lastKeys = sig; }
     const c = { single: S.mode === 'single', today: T.today() };
     shownDay = c.today;
-    if (S.view !== 'todo') S.cal = S.view;
+    if (S.view === 'month' || S.view === 'week' || S.view === 'day') S.cal = S.view;
     closePop();
     app.className = `${S.mode} side-${S.side} v-${S.view}`;
     bodyL.innerHTML = V.left(c);
@@ -99,8 +99,8 @@
   }
 
   function belowHtml() {
-    const L = { month: 'この月のメモ', week: 'この週のメモ', day: 'この日のメモ', todo: 'メモ帳' }[S.view];
-    const R = { month: 'カレンダー', week: '1週間', day: '時間割', todo: 'ToDo' }[S.view];
+    const L = { month: 'この月のメモ', week: 'この週のメモ', day: 'この日のメモ', todo: 'メモ帳', year: 'この年のメモ' }[S.view];
+    const R = { month: 'カレンダー', week: '1週間', day: '時間割', todo: 'ToDo', year: '1年' }[S.view];
     const dots = S.side === 'L'
       ? `<i class="on"></i><i></i><span class="jp hint">左へめくると ${L}</span>`
       : `<span class="jp jpr hint">右へめくると ${R}</span><i></i><i class="on"></i>`;
@@ -119,9 +119,9 @@
 
   function go(o) { Object.assign(S, o); render(); }
 
-  // 月のつめ: いまの画面(週・日・月)のまま、その月へ。ToDo からは最後に見た暦の画面へ
-  function jumpMonth(y, m) {
-    const view = S.view === 'todo' ? S.cal : S.view;
+  // 月のつめ: いまの画面(週・日・月)のまま、その月へ。ToDo・年からは最後に見た暦の画面へ(to で画面を決めることもできる)
+  function jumpMonth(y, m, to) {
+    const view = to || (S.view === 'todo' || S.view === 'year' ? S.cal : S.view);
     const first = `${y}-${T.pad(m + 1)}-01`, t = T.today();
     let d = t.slice(0, 7) === first.slice(0, 7) ? t : first;
     // 週は「その月の中で始まる最初の週」へ(1日が日曜でないと、1日を含む週は前の月の週になるため)
@@ -167,6 +167,10 @@
       S.date = d;
     } else if (S.view === 'week') S.date = T.addDays(S.date, 7 * dir);
     else if (S.view === 'day') S.date = T.addDays(S.date, dir);
+    else if (S.view === 'year') { // 今年なら今日、ほかの年は1月1日
+      const y = String(+S.date.slice(0, 4) + dir);
+      S.date = y === T.today().slice(0, 4) ? T.today() : y + '-01-01';
+    }
     render();
   }
 
@@ -176,6 +180,7 @@
     if (S.view === 'day') return S.date;
     if (S.view === 'week') { const sw = T.weekStart(S.date); return t >= sw && t <= T.addDays(sw, 6) ? t : sw; }
     if (S.view === 'month') return S.date.slice(0, 7) === t.slice(0, 7) ? t : T.monthStart(S.date);
+    if (S.view === 'year') return S.date.slice(0, 4) === t.slice(0, 4) ? t : S.date.slice(0, 4) + '-01-01';
     return t;
   }
 
@@ -206,6 +211,7 @@
     switch (a) {
       case 'tab': go({ view: el.dataset.v, side: el.dataset.side || 'L' }); break;
       case 'month': jumpMonth(+el.dataset.y, +el.dataset.m); break;
+      case 'ymonth': jumpMonth(+el.dataset.y, +el.dataset.m, 'month'); break;
       case 'prev': step(-1); break;
       case 'next': step(1); break;
       case 'today': go({ date: T.today() }); break;

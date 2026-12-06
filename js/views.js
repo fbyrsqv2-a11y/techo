@@ -2,7 +2,7 @@
 'use strict';
 (function () {
   const esc = T.esc, pad = T.pad;
-  const TABS = [['month', '月', 'MONTH'], ['week', '週', 'WEEK'], ['day', '日', 'DAY'], ['todo', 'ToDo', '']];
+  const TABS = [['month', '月', 'MONTH'], ['week', '週', 'WEEK'], ['day', '日', 'DAY'], ['todo', 'ToDo', ''], ['year', '年', 'YEAR']];
   const LEG = {
     std: '○ 予定(Google)　・ やること　× 済み　― メモ',
     month: '○ 予定(Google)　<span class="lgbar"></span> 終日の予定　・ やること　× 済み',
@@ -19,7 +19,7 @@
   // 右端の月のつめ: 表示中の年の 1〜12月と TODO・MEMO。今いる月は黒、今日の月に赤い点
   function index(c) {
     const S = T.state, base = T.parse(S.view === 'week' ? T.weekStart(S.date) : S.date), y = base.getFullYear();
-    const cur = S.view === 'todo' ? -1 : base.getMonth(), td = T.parse(c.today), tm = td.getFullYear() === y ? td.getMonth() : -1;
+    const cur = S.view === 'todo' || S.view === 'year' ? -1 : base.getMonth(), td = T.parse(c.today), tm = td.getFullYear() === y ? td.getMonth() : -1;
     let h = `<span class="y mono">${y}</span>`;
     for (let m = 0; m < 12; m++) {
       h += `<button class="m${m === cur ? ' on' : ''}${m === tm ? ' today' : ''}" data-act="month" data-y="${y}" data-m="${m}" aria-label="${y}年${m + 1}月${m === tm ? '(今月)' : ''}"${m === cur ? ' aria-current="true"' : ''}>${m + 1}</button>`;
@@ -215,5 +215,35 @@
     }
   };
 
-  T.views = { month, week, day, todo, tabs, topTabs, index };
+  /* ---------- 年 ---------- */
+  // 12か月のカレンダー。日を押すとその日、月の見出しを押すとその月の画面へ。右ページは「この年のメモ」
+  const year = {
+    keys() { return ['ny:' + T.state.date.slice(0, 4)]; },
+    left(c) {
+      const y = +T.state.date.slice(0, 4), tm = c.today.slice(0, 4) === String(y) ? +c.today.slice(5, 7) - 1 : -1;
+      const wd = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x, i) => `<i${i === 0 ? ' class="red"' : ''}>${x}</i>`).join('');
+      let g = '';
+      for (let m = 0; m < 12; m++) {
+        const first = `${y}-${pad(m + 1)}-01`, st = T.weekStart(first);
+        let cells = '';
+        for (let i = 0; i < 42; i++) {
+          const d = T.addDays(st, i);
+          if (d.slice(0, 7) !== first.slice(0, 7)) { cells += '<span></span>'; continue; }
+          const red = T.dow(d) === 0 || !!T.holiday(d);
+          cells += `<span class="mono${red ? ' red' : ''}${d === c.today ? ' now' : ''}" data-act="day" data-d="${d}">${+d.slice(8)}</span>`;
+        }
+        g += `<div class="ym${m === tm ? ' cur' : ''}"><button class="ymh" data-act="ymonth" data-y="${y}" data-m="${m}" aria-label="${y}年${m + 1}月の月の画面"><b class="mono">${m + 1}</b><span class="mono">${T.MON[m]}</span></button>` +
+          `<div class="ywd mono">${wd}</div><div class="ydays">${cells}</div></div>`;
+      }
+      return top(c) +
+        `<div class="hd"><h1 class="mono big">${y}</h1><div class="mono sub">YEAR<br>JAN — DEC</div>${arrows('年')}</div>` +
+        `<div class="yg">${g}</div>`;
+    },
+    right(c) {
+      const y = T.state.date.slice(0, 4);
+      return notes(c, { key: 'ny:' + y, label: `${y}年のメモ`, sub: `YEAR ${y}`, legend: LEG.std });
+    }
+  };
+
+  T.views = { month, week, day, todo, year, tabs, topTabs, index };
 })();
