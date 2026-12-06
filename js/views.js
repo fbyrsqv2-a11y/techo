@@ -49,7 +49,7 @@
     const add = kind === 'page'
       ? `<button class="btn" data-act="memoAdd"><span class="jp jpc">＋ ページ</span></button>`
       : `<button class="btn" data-act="addEvent"><span class="jp jpc">＋ 予定</span></button>`;
-    return `<div class="tb">${b('black', '<span class="dotc k"></span>', '黒のペン')}${b('red', '<span class="dotc r"></span>', '赤のペン')}${b('eraser', T.icon.eraser, '消しゴム')}<button class="tool" data-act="undo" aria-label="元に戻す">${T.icon.undo}</button>${gl}${add}</div>`;
+    return `<div class="tb">${b('black', '<span class="dotc k"></span>', '黒のペン')}${b('red', '<span class="dotc r"></span>', '赤のペン')}${b('eraser', T.icon.eraser, '消しゴム')}<button class="tool" data-act="undo" aria-label="元に戻す">${T.icon.undo}</button><button class="tool" data-act="photo" aria-label="写真を貼る">${T.icon.photo}</button>${gl}${add}</div>`;
   }
   function notes(c, o) {
     const head = o.head || `<div class="nh"><span class="mono nt">NOTES</span>${c.single ? `<span class="mono ns">${o.sub}</span>` : ''}<span class="jp jpr nl">${o.label}</span></div>`;

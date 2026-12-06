@@ -62,10 +62,10 @@
     const V = T.views[S.view];
     S.memo = Math.max(0, Math.min(S.memo, T.data.memos.length - 1));
     const keys = V.keys();
-    await Promise.all(keys.map(k => T.store.get('ink:' + k, [])));
+    await Promise.all(keys.map(k => T.store.get('ink:' + k, [])).concat(T.pics.preload(keys)));
     if (my !== tok) return;
     const sig = S.view + '|' + keys.join(',');
-    if (sig !== lastKeys) { T.ink.clearUndo(); lastKeys = sig; }
+    if (sig !== lastKeys) { T.ink.clearUndo(); T.pics.purge(); lastKeys = sig; }
     const c = { single: S.mode === 'single', today: T.today() };
     shownDay = c.today;
     if (S.view === 'month' || S.view === 'week' || S.view === 'day') S.cal = S.view;
@@ -73,6 +73,8 @@
     app.className = `${S.mode} side-${S.side} v-${S.view}`;
     bodyL.innerHTML = V.left(c);
     bodyR.innerHTML = V.right(c);
+    T.pics.render(bodyL);
+    T.pics.render(bodyR);
     below.innerHTML = c.single ? belowHtml() : '';
     ttabs.innerHTML = c.single ? '' : T.views.topTabs(S.view);
     idx.innerHTML = T.views.index(c);
@@ -230,6 +232,8 @@
         break;
       case 'size': setSize(el.dataset.s); break;
       case 'undo': T.ink.undo(); break;
+      case 'photo': T.pics.pick(el); break;
+      case 'picDel': T.pics.del(); break;
       case 'settings': T.sheets.settings(); break;
       case 'flip': flip(S.side === 'L' ? 'R' : 'L'); break;
       case 'memoAdd':

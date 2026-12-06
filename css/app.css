@@ -364,3 +364,21 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
   font-size: 13px; line-height: 1.5; opacity: 0; transition: opacity .2s; pointer-events: none;
 }
 .toast.on { opacity: 1; }
+
+/* ---------- 貼った写真(線の下。位置は js/pics.js が幅に対する % で入れる) ---------- */
+.pb [data-ink] { position: relative; }
+.pic { position: absolute; top: 0; z-index: 1; background: #fff; box-shadow: 0 0 0 1px rgba(30, 30, 30, .16), 0 2px 6px rgba(0, 0, 0, .12); }
+.pic img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
+.pic.sel { outline: 1.2px dashed var(--ink); outline-offset: 5px; }
+.pic-x, .pic-h { position: absolute; z-index: 1; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
+.pic-x { right: -26px; top: -26px; color: var(--paper); }
+.pic-x::before { content: ''; position: absolute; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); }
+.pic-x svg { position: relative; width: 14px; height: 14px; stroke-width: 2.4; }
+.pic-h { right: -26px; bottom: -26px; cursor: nwse-resize; }
+.pic-h::before { content: ''; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--ink); }
+/* ドラッグ中: 置ける場所に赤い点線(広い場所には「ここに貼る」) */
+.drop-on::after { content: ''; position: absolute; inset: 3px -6px 0 -6px; z-index: 3; border: 1.5px dashed var(--red); border-radius: 4px; background: rgba(194, 59, 38, .045); pointer-events: none; }
+.drop-on.big::after { bottom: -8px; } /* 広い場所(メモ欄など)は下の凡例の文字にかからないよう、少し下まで */
+.drop-on.big::before { content: 'ここに貼る'; position: absolute; z-index: 4; left: 50%; top: 22%; transform: translateX(-50%); font-size: 13px; color: var(--red); background: var(--paper); padding: 4px 14px; border: 1px solid var(--red); border-radius: 14px; white-space: nowrap; pointer-events: none; }
+/* 閉じた画面: GOOGLE の表示を2段にして、写真ボタンの分の幅を空ける */
+.single .gl { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; line-height: 1.15; }

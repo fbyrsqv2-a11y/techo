@@ -1,9 +1,9 @@
 /* オフラインでも開けるようにする。ファイルを直したら CACHE の番号を上げる */
-const CACHE = 'techo-v5';
+const CACHE = 'techo-v6';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/util.js', 'js/holidays.js', 'js/store.js', 'js/sample.js', 'js/data.js',
-  'js/ink.js', 'js/views.js', 'js/sheets.js', 'js/app.js',
+  'js/ink.js', 'js/pics.js', 'js/views.js', 'js/sheets.js', 'js/app.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'
 ];
 

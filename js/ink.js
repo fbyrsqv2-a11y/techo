@@ -263,6 +263,7 @@ T.ink = (function () {
   function undo() {
     const op = undoList.pop();
     if (!op) { T.toast('元に戻せる操作はありません'); return; }
+    if (op.t === 'fn') { op.fn(); return; } // 写真を貼る・動かす・外すなど(戻し方を自分で持つ操作)
     if (op.t === 'add') {
       const arr = T.store.peek(op.k) || [];
       const i = arr.lastIndexOf(op.st);
@@ -299,5 +300,5 @@ T.ink = (function () {
     return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"/>`).join('')}</svg>`;
   }
 
-  return { Layer, undo, clearUndo, relayoutAll, svg, COLORS, SIZES };
+  return { Layer, undo, pushUndo, clearUndo, relayoutAll, svg, COLORS, SIZES };
 })();
