@@ -382,3 +382,39 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .drop-on.big::before { content: 'ここに貼る'; position: absolute; z-index: 4; left: 50%; top: 22%; transform: translateX(-50%); font-size: 13px; color: var(--red); background: var(--paper); padding: 4px 14px; border: 1px solid var(--red); border-radius: 14px; white-space: nowrap; pointer-events: none; }
 /* 閉じた画面: GOOGLE の表示を2段にして、写真ボタンの分の幅を空ける */
 .single .gl { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; line-height: 1.15; }
+
+/* ---------- Googleカレンダー ---------- */
+/* 予定のしるしは Googleカレンダーで決めてある色。月の小さな ○ は字ではなく線の丸にする(.ce が横に 0.88 縮むので幅を広めに) */
+.gc { font-weight: 700; }
+.cs.cc { font-size: 0; display: inline-block; width: 7.6px; height: 6.7px; box-sizing: border-box; border: 1.7px solid currentColor; border-radius: 50%; margin-right: 2px; vertical-align: middle; position: relative; top: -1px; }
+/* 道具の GOOGLE の状態 */
+.gl .jp.ok { color: var(--ink); font-weight: 600; }
+.gl .jp.err { color: var(--red); font-weight: 700; }
+.gl .jp.busy { color: var(--g1); }
+/* 設定の段 */
+.gh { display: flex; align-items: baseline; gap: 8px; }
+.gs { margin-left: auto; font-size: 12px; color: var(--g3); }
+.gs.on { color: var(--ink); }
+.gs.on::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); margin-right: 6px; vertical-align: 1px; }
+.gs.err { color: var(--red); }
+.sh2 { font-size: 12px; color: var(--g1); margin: 8px 0 2px; }
+.steps ol { margin: 0; padding-left: 0; list-style: none; counter-reset: s; }
+.steps li { counter-increment: s; position: relative; padding: 3px 0 3px 24px; font-size: 12.5px; line-height: 1.6; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 5px; width: 16px; height: 16px; border: 1px solid var(--ink); border-radius: 50%; font: 500 10.5px/15px var(--mono); text-align: center; }
+.steps b { font-weight: 500; }
+.lnk { display: inline-block; margin-left: 6px; font-size: 12px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.f input[type=url] { flex: 1; }
+.gr { display: flex; align-items: center; gap: 8px; }
+.gr .note-txt { flex: 1; }
+.cal { display: flex; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--rule2); }
+.cal .chk { flex: 1; min-width: 0; }
+.cal .chk .jp { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cal .why { font-size: 11px; color: var(--g3); flex-shrink: 0; }
+.cd { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
+.jp .cd { width: 11.4px; margin-right: 8px; } /* 長体の中でも丸に見えるように */
+.btn.quiet { border-color: var(--g3); color: var(--g1); }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+/* Google の予定のカード(見るだけ) */
+.gev .f .k { width: 64px; }
+.gev .f .v0 { flex: 0 0 auto; font-size: 14.5px; }
+.gev .wr { flex: 1; min-width: 0; padding: 12px 0; font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; font-feature-settings: 'palt'; -webkit-user-select: text; user-select: text; }

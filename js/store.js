@@ -62,29 +62,33 @@ T.store = (function () {
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushAll(); });
 
   // バックアップ用: 全部を取り出す / 全部を置きかえる
+  // Google の中継の URL・合言葉と読んだ予定は、この端末だけのもの。書き出さない・読み込みで消さない・ファイルから入れない
+  const PRIVATE = ['gconf', 'gcal'];
+  const mine = k => !PRIVATE.includes(k);
   async function dump() {
     await flushAll();
     const out = {};
     if (db) {
       const keys = await req(os('readonly').getAllKeys());
       const vals = await req(os('readonly').getAll());
-      keys.forEach((k, i) => { out[k] = vals[i]; });
+      keys.forEach((k, i) => { if (mine(k)) out[k] = vals[i]; });
     } else {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k.startsWith(LS)) out[k.slice(LS.length)] = JSON.parse(localStorage.getItem(k));
+        if (k.startsWith(LS) && mine(k.slice(LS.length))) out[k.slice(LS.length)] = JSON.parse(localStorage.getItem(k));
       }
     }
     return out;
   }
   async function restore(data) {
     Object.keys(timers).forEach(k => clearTimeout(timers[k]));
+    const keys = Object.keys(data).filter(mine);
     if (db) {
-      await req(os('readwrite').clear());
-      for (const k of Object.keys(data)) await req(os('readwrite').put(data[k], k));
+      for (const k of (await req(os('readonly').getAllKeys())).filter(mine)) await req(os('readwrite').delete(k));
+      for (const k of keys) await req(os('readwrite').put(data[k], k));
     } else {
-      Object.keys(localStorage).filter(k => k.startsWith(LS)).forEach(k => localStorage.removeItem(k));
-      for (const k of Object.keys(data)) localStorage.setItem(LS + k, JSON.stringify(data[k]));
+      Object.keys(localStorage).filter(k => k.startsWith(LS) && mine(k.slice(LS.length))).forEach(k => localStorage.removeItem(k));
+      for (const k of keys) localStorage.setItem(LS + k, JSON.stringify(data[k]));
     }
   }
 

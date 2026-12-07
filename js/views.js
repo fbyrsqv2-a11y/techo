@@ -39,13 +39,17 @@
     : `<span class="sg">${sgOf(it)}</span>`;
   const body = (it, h) => it.ink ? T.ink.svg(it.ink, h || 20) : `<span class="tx">${esc(it.title)}</span>`;
   const itemLine = it => `<p class="it${cls(it)}">${sgEl(it)}<span class="tw" data-act="edit" data-id="${it.id}">${body(it)}</span></p>`;
-  const evLine = e => `<p class="it" data-act="ev" data-id="${esc(e.id)}"><span class="sg">○</span><span class="mono tm">${e.allDay ? 'ALL DAY' : e.start}</span><span class="tw"><span class="tx">${esc(e.title)}</span></span></p>`;
+  // Google の予定は、Googleカレンダーで決めてある色(予定の色 → なければカレンダーの色)を ○ などに付ける
+  const col = e => (/^#[0-9a-f]{6}$/i.test(e.color || '') ? e.color : '');
+  const mark = e => { const c = col(e); return c ? `<span class="sg gc" style="color:${c}">○</span>` : '<span class="sg">○</span>'; };
+  const evLine = e => `<p class="it" data-act="ev" data-id="${esc(e.id)}">${mark(e)}<span class="mono tm">${e.allDay ? 'ALL DAY' : e.start}</span><span class="tw"><span class="tx">${esc(e.title)}</span></span></p>`;
 
   // 右ページ(メモ)の道具
   function toolbar(kind) {
     const t = T.state.tool;
     const b = (k, inner, label) => `<button class="tool${k === 'eraser' ? ' er' : ''}${t === k ? ' on' : ''}" data-act="tool" data-t="${k}" aria-label="${label}" aria-pressed="${t === k}">${inner}</button>`;
-    const gl = `<button class="gl push" data-act="settings" aria-label="設定(Googleカレンダー・バックアップ)"><span class="mono">GOOGLE</span><span class="jp">${T.data.google ? '✓' : '未接続'}</span></button>`;
+    const g = T.google.label();
+    const gl = `<button class="gl push" data-act="settings" aria-label="${g.aria}"><span class="mono">GOOGLE</span><span class="jp ${g.cls}">${g.txt}</span></button>`;
     const add = kind === 'page'
       ? `<button class="btn" data-act="memoAdd"><span class="jp jpc">＋ ページ</span></button>`
       : `<button class="btn" data-act="addEvent"><span class="jp jpc">＋ 予定</span></button>`;
@@ -102,7 +106,12 @@
     const D = T.parse(d), hol = T.holiday(d), red = D.getDay() === 0 || !!hol;
     const num = d === c.today ? `<span class="td">${D.getDate()}</span>` : `${D.getDate()}`;
     let h = '';
-    for (const e of T.data.eventsOn(d)) h += e.allDay ? `<span class="ca">${esc(e.title)}</span>` : `<span class="ce"><span class="cs">○</span>${esc(e.title)}</span>`;
+    for (const e of T.data.eventsOn(d)) {
+      const c = col(e);
+      h += e.allDay
+        ? `<span class="ca"${c ? ` style="box-shadow:inset 3px 0 0 ${c}"` : ''}>${esc(e.title)}</span>`
+        : `<span class="ce">${c ? `<span class="cs cc" style="color:${c}">○</span>` : '<span class="cs">○</span>'}${esc(e.title)}</span>`;
+    }
     for (const it of T.data.itemsOn(d)) {
       const k = cls(it), mark = it.kind === 'task' && it.important && !it.done ? '! ' : '';
       h += it.ink ? `<span class="ch ink${k}">${T.ink.svg(it.ink, 12)}</span>` : `<span class="ch${k}">${mark}${esc(it.title)}</span>`;
@@ -159,7 +168,7 @@
       const d = T.state.date, D = T.parse(d), hol = T.holiday(d), red = D.getDay() === 0 || !!hol;
       const evs = T.data.eventsOn(d), all = evs.filter(e => e.allDay), timed = evs.filter(e => !e.allDay);
       const ad = (hol ? `<span class="jp hol">${hol}</span>` : '') + (all.length
-        ? all.map(e => `<button class="adb" data-act="ev" data-id="${esc(e.id)}"><span class="jp">${esc(e.title)}</span></button>`).join('')
+        ? all.map(e => `<button class="adb" data-act="ev" data-id="${esc(e.id)}"${col(e) ? ` style="box-shadow:inset 4px 0 0 ${col(e)}"` : ''}><span class="jp">${esc(e.title)}</span></button>`).join('')
         : (hol ? '' : '<span class="jp none">終日の予定なし</span>'));
       // 時間割は 8時〜20時。高さ 324 を基準にした % で置く(幅に合わせて縦横同じ比率で縮む)
       const Y = min => 6 + (min - 480) / 60 * 26;
@@ -171,8 +180,8 @@
         if (bot - top < 22) { if (top > 296) top = 296; bot = top + 22; }
         const hgt = bot - top, two = hgt >= 46;
         const time = two && e.endTime ? `${e.start} — ${e.endTime}` : e.start;
-        const pos = `top:${P(top)};height:${P(hgt)};left:calc(10.8% + 89.2% * ${col} / ${cols});width:calc(89.2% / ${cols} - ${cols > 1 ? 3 : 0}px)`;
-        return `<div class="eb${two ? '' : ' one'}" data-act="ev" data-id="${esc(e.id)}" style="${pos}"><span class="mono">○ ${time}</span><span class="jp t">${esc(e.title)}</span>${!two && e.note && cols === 1 ? `<span class="jp jpr nt">${esc(e.note)}</span>` : ''}</div>`;
+        const c = T.views.col(e), pos = `top:${P(top)};height:${P(hgt)};left:calc(10.8% + 89.2% * ${col} / ${cols});width:calc(89.2% / ${cols} - ${cols > 1 ? 3 : 0}px)${c ? ';border-left-color:' + c : ''}`;
+        return `<div class="eb${two ? '' : ' one'}" data-act="ev" data-id="${esc(e.id)}" style="${pos}"><span class="mono">${c ? `<span class="gc" style="color:${c}">○</span>` : '○'} ${time}</span><span class="jp t">${esc(e.title)}</span>${!two && e.note && cols === 1 ? `<span class="jp jpr nt">${esc(e.note)}</span>` : ''}</div>`;
       }).join('');
       const items = T.data.itemsOn(d).map(itemLine).join('');
       return top(c) +
@@ -245,5 +254,5 @@
     }
   };
 
-  T.views = { month, week, day, todo, year, tabs, topTabs, index };
+  T.views = { month, week, day, todo, year, tabs, topTabs, index, col };
 })();

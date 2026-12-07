@@ -4,10 +4,12 @@
   const S = T.state;
   const COVER = 'techo-cover'; // 表紙を出さないときだけ 'off'(読み込みを待たずに決めたいので localStorage に置く)
   let app, vp, track, pgL, pgR, bodyL, bodyR, below, ttabs, idx, layerL, layerR;
-  let suppressUntil = 0, lastPen = -1e9, tok = 0, lastKeys = '', shownDay = '', pop = null;
+  let suppressUntil = 0, lastPen = -1e9, tok = 0, lastKeys = '', shownDay = '', pop = null, soon = 0;
+  const touching = new Map(); // いま画面にふれている指・ペン(id → ふれた時刻)
 
   T.app = {
     render,
+    renderSoon,
     relayout,
     suppressClick(ms = 350) { suppressUntil = performance.now() + ms; },
     penTick(first) { lastPen = performance.now(); if (first) noticePen(); },
@@ -79,6 +81,27 @@
     ttabs.innerHTML = c.single ? '' : T.views.topTabs(S.view);
     idx.innerHTML = T.views.index(c);
     relayout();
+    const r = shownRange();
+    if (r) T.google.ensure(r[0], r[1]);
+  }
+
+  // 予定を出している日付の範囲(Google からまだ読んでいなければ読む)
+  function shownRange() {
+    if (S.view === 'week') { const sw = T.weekStart(S.date); return [sw, T.addDays(sw, 6)]; }
+    if (S.view === 'day') return [S.date, S.date];
+    if (S.view === 'month') { const ms = T.monthStart(S.date); return [T.weekStart(ms), T.addDays(T.weekStart(T.addDays(T.addMonths(ms, 1), -1)), 6)]; }
+    return null;
+  }
+
+  // Google の予定が変わったときに描きなおす。書いている・さわっている間は待つ
+  function renderSoon() {
+    clearTimeout(soon);
+    soon = setTimeout(function tick() {
+      const now = performance.now();
+      for (const [id, t] of touching) if (now - t > 10000) touching.delete(id); // 離した知らせが来なかった分
+      if (touching.size || T.app.penActive()) { soon = setTimeout(tick, 600); return; }
+      render();
+    }, 60);
   }
 
   function relayout() {
@@ -299,14 +322,17 @@
     S.date = T.today();
     await T.store.init();
     await T.data.load();
+    await T.google.load();
     S.mode = detectMode();
     layerL = new T.ink.Layer(pgL);
     layerR = new T.ink.Layer(pgR);
     // 書いた・めくった操作から出るタップだけを捨てる(次に触れたら元に戻す)
     document.addEventListener('pointerdown', e => {
+      touching.set(e.pointerId, performance.now());
       suppressUntil = 0;
       if (pop && !pop.el.contains(e.target) && !pop.btn.contains(e.target)) closePop(); // 太さの窓の外にさわったら閉じる
     }, true);
+    ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, e => touching.delete(e.pointerId), true));
     document.addEventListener('click', onClick, true);
     bindSwipe();
     let rt, zt, size = screenSize().join('x');
@@ -323,11 +349,17 @@
     });
     // 指で拡大・縮小したら、手書きをその細かさで描きなおす
     if (window.visualViewport) visualViewport.addEventListener('resize', () => { clearTimeout(zt); zt = setTimeout(T.ink.relayoutAll, 150); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && T.today() !== shownDay) render(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      T.google.wake();
+      if (T.today() !== shownDay) render();
+    });
+    addEventListener('online', () => { if (T.google.info().status === 'err') T.google.wake(true); });
     if (document.fonts) {
       document.fonts.ready.then(relayout);
       document.fonts.addEventListener('loadingdone', () => relayout());
     }
+    T.google.wake(); // つないでいれば、10分以上たっていたら読みなおす(終わったら描きなおす)
     await render();
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
     window.__techoReady = true;

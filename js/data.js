@@ -1,7 +1,8 @@
-/* データ: 設定・やること/メモ(items)・自分で入れた予定(events)・メモ帳のページ(memos) */
+/* データ: 設定・やること/メモ(items)・自分で入れた予定(events)・メモ帳のページ(memos)
+   Googleカレンダーの予定は T.google が持つ(つないでいるときはサンプルの予定の代わりに出す) */
 'use strict';
 T.data = {
-  settings: null, items: [], events: [], memos: [], google: false, _sample: null,
+  settings: null, items: [], events: [], memos: [], _sample: null,
 
   async load() {
     let st = await T.store.get('settings', null);
@@ -26,6 +27,7 @@ T.data = {
   saveMemos() { T.store.set('memos', this.memos); },
 
   allEvents() {
+    if (T.google.on()) return T.google.events().concat(this.events);
     if (!this.settings.sample) return this.events;
     if (!this._sample) this._sample = T.sample.events(this.settings.sampleBase);
     return this._sample.concat(this.events);
