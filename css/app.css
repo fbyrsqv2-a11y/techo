@@ -58,7 +58,8 @@ canvas.ink { position: absolute; left: 0; top: 0; pointer-events: none; z-index:
 .fold, .below { display: none; }
 
 /* 開いた画面 = 見開き(上に見出しのつめ、右に月のつめの場所をあける) */
-.spread .track { padding: 34px 38px 10px 10px; }
+.spread .track { padding: 34px 38px 6px 10px; }
+#app.spread { padding-bottom: 0; } /* 下の帯(ホームのバー)までページを出す */
 .spread .pg { flex: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
 .spread .fold { display: block; width: 3px; flex-shrink: 0; background: var(--fold); }
 .spread .L .pb { padding: 8px 30px 14px 26px; }
