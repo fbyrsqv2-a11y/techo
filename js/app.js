@@ -20,7 +20,7 @@
     fingerDraws() { return !!T.data.settings.fingerDraw; },
     inEdge(x) {
       if (S.mode !== 'single') return false;
-      const r = vp.getBoundingClientRect();
+      const r = T.app.page().getBoundingClientRect(); // ページの左右の端(指で書く設定でも、ここからはめくれる)
       return x - r.left < 24 || r.right - x < 24;
     },
     coverOn() { try { return localStorage.getItem(COVER) !== 'off'; } catch (e) { return true; } },
@@ -319,19 +319,10 @@
     place();
   }
   // 窓は道具箱の左に、押したボタンの高さで出す(画面からはみ出さない)。位置は道具箱の中の長さで決める
+  // 窓は道具箱(上の横並び)のボタンの下、道具箱の右端にそろえる
   function place() {
     const { el, btn } = pop;
-    if (S.mode === 'spread') { // 見開き: 道具箱は上の横並び → 窓はボタンの下、道具箱の右端にそろえる
-      el.style.top = '';
-      el.style.setProperty('--ax', (btn.offsetLeft + btn.offsetWidth / 2 - (dock.offsetWidth - el.offsetWidth) - 6) + 'px');
-      return;
-    }
-    const h = el.offsetHeight, H = innerHeight, D = dock.offsetHeight; // H: 画面の高さ。道具箱は画面の高さの真ん中
-    const by = btn.offsetTop + btn.offsetHeight / 2; // 道具箱の中での、ボタンの真ん中
-    const min = 6 - (H - D) / 2, max = (H + D) / 2 - 6 - h;
-    const top = Math.max(min, Math.min(by - h / 2, max));
-    el.style.top = top + 'px';
-    el.style.setProperty('--ay', (by - top - 5) + 'px');
+    el.style.setProperty('--ax', (btn.offsetLeft + btn.offsetWidth / 2 - (dock.offsetWidth - el.offsetWidth) - 6) + 'px');
   }
   function openPop(btn, kind) {
     closePop();

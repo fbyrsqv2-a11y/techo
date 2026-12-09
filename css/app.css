@@ -45,12 +45,12 @@ p { margin: 0; }
 }
 .dock .tool { width: 44px; height: 44px; }
 /* 見開き: 道具箱は上のつめの並びの右(右の列をなくして、ページを広げる) */
-#app.spread { padding-right: env(safe-area-inset-right); }
-#app.spread + .dock { top: calc(env(safe-area-inset-top) + 1px); right: calc(env(safe-area-inset-right) + 38px); transform: none; width: auto; flex-direction: row; gap: 2px; padding: 0; }
-#app.spread + .dock .tool { width: 40px; height: 32px; border-radius: 8px; }
-#app.spread + .dock .tool .swc { width: 18px; height: 18px; }
-#app.spread + .dock .pp { right: 0; top: calc(100% + 8px); }
-#app.spread + .dock .pp::before { right: auto; left: var(--ax, 20px); top: -6px; transform: rotate(-45deg); }
+#app.spread, #app.single { padding-right: env(safe-area-inset-right); }
+#app.spread + .dock, #app.single + .dock { top: calc(env(safe-area-inset-top) + 1px); right: calc(env(safe-area-inset-right) + 38px); transform: none; width: auto; flex-direction: row; gap: 2px; padding: 0; }
+#app.spread + .dock .tool, #app.single + .dock .tool { width: 40px; height: 32px; border-radius: 8px; }
+#app.spread + .dock .tool .swc, #app.single + .dock .tool .swc { width: 18px; height: 18px; }
+#app.spread + .dock .pp, #app.single + .dock .pp { right: 0; top: calc(100% + 8px); }
+#app.spread + .dock .pp::before, #app.single + .dock .pp::before { right: auto; left: var(--ax, 20px); top: -6px; transform: rotate(-45deg); }
 .vp { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .zm { position: absolute; inset: 0; transform-origin: 0 0; } /* 2本指で拡大する所(ページだけ) */
 .track { position: absolute; inset: 0; display: flex; }
@@ -95,7 +95,10 @@ canvas.ink { position: absolute; left: 0; top: 0; pointer-events: none; z-index:
 
 /* 閉じた画面 = 1ページ + 下のタブ */
 #app.single { padding-bottom: 0; background: var(--paper); }
-.single .track { width: 200%; transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
+/* 閉じた画面も見開きと同じ並び: 上の机の帯に道具、月のつめはページの右の外(机の帯) */
+.single .vp { background: var(--desk); }
+#app.single + .dock { right: calc(env(safe-area-inset-right) + 24px); }
+.single .track { top: 34px; width: calc(200% - 48px); transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
 .single .pg { width: 50%; flex-shrink: 0; }
 .single.side-R .track { transform: translateX(-50%); }
 .single .L .pb { padding: 12px 18px 0; }
@@ -293,10 +296,8 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .idx .s { flex: 0 0 58px; font-size: 12px; letter-spacing: .12em; }
 .idx .s span { writing-mode: vertical-rl; }
 .spread .idx { right: 9px; top: 50px; bottom: 26px; width: 29px; }
-.single .pg .pb { right: 22px; }
-.single .idx { right: 0; top: 64px; bottom: 10px; width: 22px; }
-.single .idx .m { font-size: 12px; border-left: 1px solid #CDC7BA; border-right: 0; border-radius: 4px 0 0 4px; }
-.single .idx .m.on { border-color: var(--ink); }
+.single .idx { right: 1px; top: 50px; bottom: 8px; width: 23px; }
+.single .idx .m { font-size: 12px; }
 .single .idx .s { flex-basis: 50px; font-size: 10.5px; }
 
 /* ---------- ペン・消しゴムの太さの窓 ---------- */
@@ -517,3 +518,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .gev .f .k { width: 64px; }
 .gev .f .v0 { flex: 0 0 auto; font-size: 14.5px; }
 .gev .wr { flex: 1; min-width: 0; padding: 12px 0; font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; font-feature-settings: 'palt'; -webkit-user-select: text; user-select: text; }
+
+/* 背の低い閉じた画面: 上の道具の帯の分、見出しを詰める(1週間の行に「今日」の印が収まるように) */
+@media (max-height: 640px) { .single .hd { height: 48px; padding-bottom: 6px; } .single .big { font-size: 44px; } .single .big.todo { font-size: 40px; } }
+@media (max-height: 590px) { .single .hd { height: 40px; } .single .dn { font-size: 22px; } .single .big { font-size: 40px; } .single .big.todo { font-size: 36px; } }
