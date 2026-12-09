@@ -88,7 +88,8 @@ T.google = (function () {
     const url = String(raw || '').trim().replace(/[?#].*$/, '');
     if (/\/dev$/.test(url)) throw msgOf('dev');
     if (!RE.test(url)) throw msgOf('url');
-    if (accts().some(a => a.url === url)) throw msgOf('same');
+    const same = accts().find(a => a.url === url);
+    if (same) throw same.label ? `この URL は、もうつながっている「${same.label}」の中継です。2つめのアカウントの URL は、そのアカウントの Apps Script の「デプロイを管理」で確かめてください。` : msgOf('same');
     let r;
     try { r = await call(url, { a: 'pair' }); } catch (e) { throw msgOf(e); }
     if (!r || !r.ok) throw msgOf(r && r.err === 'paired' ? 'paired' : 'bad');

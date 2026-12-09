@@ -1,5 +1,5 @@
 /* オフラインでも開けるようにする。ファイルを直したら CACHE の番号を上げる */
-const CACHE = 'techo-v11';
+const CACHE = 'techo-v12';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/util.js', 'js/holidays.js', 'js/store.js', 'js/sample.js', 'js/data.js', 'js/google.js',
