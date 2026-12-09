@@ -226,6 +226,7 @@ T.sheets = (function () {
     return `<div class="steps"><div class="sh2 jp">${first ? 'つなぎ方' : '別のアカウントのつなぎ方'}(パソコンで10分ほど)</div><ol>` +
       `<li>パソコンのブラウザで、${first ? '' : '<b>つなぎたいアカウントに切り替えて</b>'} <b class="mono">script.google.com</b> を開き、「新しいプロジェクト」</li>` +
       `<li>中のコードを消して手帳のコードを貼り、保存<a class="lnk" href="${CODE_URL}" target="_blank" rel="noopener">コードを開く ↗</a></li>` +
+      `<li>左の「サービス」の「＋」→「Google Calendar API」→「追加」(予定の多いカレンダーも速く読めます)</li>` +
       `<li>「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」<br>実行するユーザー「自分」、アクセスできるユーザー「全員」</li>` +
       `<li>許可の画面で「詳細」→「…に移動」→「許可」</li>` +
       `<li>出てきた「ウェブアプリ」の URL を、この iPhone に送る(メールなど)</li></ol></div>` +
@@ -255,7 +256,8 @@ T.sheets = (function () {
         (err ? '<span class="gs err jp">! 読み込めませんでした</span>' : '<span class="gs on jp">つながっています</span>') +
         `<button class="x2 jp${armed ? ' warn' : ''}" data-act="sh-g-off" data-acct="${esc(a.id)}">${armed ? 'もう一度押すと、やめます' : 'やめる'}</button></div>` +
         (err ? `<p class="note-txt warn-txt">${esc(a.error)}${a.has ? '前に読み込んだ予定を表示しています。' : ''}</p>` : '') +
-        (armed ? `<p class="note-txt">もう一度つなぐときは、Apps Script の画面で「reset」を実行してから、URL を貼ってください。</p>` : '') +
+        (a.cals.some(c => c.slow) && !a.fast ? `<p class="note-txt warn-txt">時間がかかりすぎるカレンダーがあります。このアカウントの Apps Script で、コードを最新に貼りかえ、左の「サービス」の「＋」→「Google Calendar API」→「追加」→「デプロイを管理」→ 鉛筆 →「新バージョン」→「デプロイ」をすると、速く読めます(URL はそのまま)。</p>` : '') +
+      (armed ? `<p class="note-txt">もう一度つなぐときは、Apps Script の画面で「reset」を実行してから、URL を貼ってください。</p>` : '') +
         cals + `</div>`;
     };
     return `<div class="set">${head(`<span class="gs on jp">${n}つのアカウント</span>`)}` +

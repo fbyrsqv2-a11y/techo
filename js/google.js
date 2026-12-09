@@ -8,7 +8,7 @@ T.google = (function () {
   const CONF = 'gconf', CACHE = 'gcal';
   const PAST = 2, AHEAD = 12;          // ふだん読む範囲: 2か月前〜12か月先
   const STALE = 10 * 60 * 1000;        // 手帳に戻ったとき、10分たっていたら読みなおす
-  const opt = { timeout: 90000 };     // 1回の返事を待つ長さ(テストで短くする)
+  const opt = { timeout: 50000 };     // 1回の返事を待つ長さ。iPhone の Safari は60秒で通信を切るので、その前に(テストで短くする)
   const PIECE = 3;                     // 1回に読む月数
   const RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
   const HOLIDAY = /#holiday@group\.v\.calendar\.google\.com$/;
@@ -200,26 +200,40 @@ T.google = (function () {
     const want = cals.filter(c => isOn(a, c));
     if (!cache) cache = { accts: {}, spans: [], at: 0, full: 0 };
     const prev = cache.accts[a.id];
-    cache.accts[a.id] = { cals, events: prev ? prev.events : [], read: want.map(c => c.id) };
+    // fast: 中継に「Google Calendar API」のサービスがある(v3)。ないときは1か月ずつ読む
+    cache.accts[a.id] = { cals, events: prev ? prev.events : [], read: want.map(c => c.id), got: !!(prev && prev.got), fast: !!r0.fast };
     changed(false);
+    let fail = '';
     for (const p of ps) {
-      for (const c of want) {
-        if (c.err) continue; // 読めなかった・時間がかかりすぎたカレンダーは、次に読むときに
-        let r;
-        try {
-          r = await call(a.url, { a: 'events', k: a.key, c: c.id, from: ms(p[0]), to: ms(T.addDays(p[1], 1)) });
-          if (!r || !r.ok) throw r && r.err === 'key' ? 'key' : 'cal';
-        } catch (e) {
-          if (e === 'key' || e === 'net') throw e;
-          c.err = true;
-          c.slow = e === 'timeout';
-          changed(false);
-          continue;
+      const sub = r0.fast ? [p] : months(p);
+      for (const q of sub) {
+        for (const c of want) {
+          if (c.err) continue; // 読めなかった・時間がかかりすぎたカレンダーは、次に読むときに
+          let r;
+          try {
+            r = await call(a.url, { a: 'events', k: a.key, c: c.id, from: ms(q[0]), to: ms(T.addDays(q[1], 1)) });
+            if (!r || !r.ok) throw r && r.err === 'key' ? 'key' : 'cal';
+          } catch (e) {
+            if (e === 'key') throw e;
+            // 一覧は読めたのに通信が切れた = 返事が遅すぎて Safari が切った。そのカレンダーだけ飛ばす
+            c.err = true;
+            c.slow = e === 'timeout' || e === 'net';
+            fail = c.slow ? 'timeout' : 'bad';
+            changed(false);
+            continue;
+          }
+          put(a, cals, parseEvents([c], r.events), q[0], q[1], new Set([c.id]));
         }
-        put(a, cals, parseEvents([c], r.events), p[0], p[1], new Set([c.id]));
       }
       gotPiece(p);
     }
+    if (want.length && want.every(c => c.err)) throw fail || 'bad'; // 1つも読めなかった
+  }
+  // 範囲を1か月ずつに分ける
+  function months(p) {
+    const out = [];
+    for (let a = p[0]; a <= p[1]; a = T.addMonths(a, 1)) { const b = T.addDays(T.addMonths(a, 1), -1); out.push([a, b < p[1] ? b : p[1]]); }
+    return out;
   }
 
   const hm = d => `${T.pad(d.getHours())}:${T.pad(d.getMinutes())}`;
@@ -258,7 +272,7 @@ T.google = (function () {
     const drop = e => e.date <= to && e.end >= from && (!only || only.has(e.cal));
     const old = prev ? prev.events.filter(e => !drop(e)) : [];
     const ids = new Set(evs.map(e => e.id));
-    cache.accts[a.id] = { cals, events: old.filter(e => !ids.has(e.id)).concat(evs), read: prev ? prev.read : null };
+    cache.accts[a.id] = { cals, events: old.filter(e => !ids.has(e.id)).concat(evs), read: prev ? prev.read : null, got: true, fast: prev ? prev.fast : false };
   }
   // 読んだ範囲を覚える(重なる・となり合う範囲はまとめる)
   function addSpan(spans, s) {
@@ -345,7 +359,7 @@ T.google = (function () {
     status: status(), at: cache ? cache.at : 0, errCode: bad ? bad.errCode : '', error: bad ? bad.error : '',
     accts: accts().map((a, i) => {
       const s = st[a.id] || { status: 'ok', errCode: '', error: '' }, c = cache && cache.accts && cache.accts[a.id];
-      return { id: a.id, url: a.url, label: labelOf(a, i), has: !!c, status: s.status, errCode: s.errCode, error: s.error, cals: c ? c.cals.map(k => Object.assign({ on: isOn(a, k) }, k)) : [] };
+      return { id: a.id, url: a.url, label: labelOf(a, i), has: !!(c && c.got), fast: !!(c && c.fast), status: s.status, errCode: s.errCode, error: s.error, cals: c ? c.cals.map(k => Object.assign({ on: isOn(a, k) }, k)) : [] };
     })
     };
   };
