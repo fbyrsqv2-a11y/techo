@@ -247,7 +247,7 @@ T.sheets = (function () {
     const acc = a => {
       const err = a.status === 'err';
       const cals = a.cals.map(c => {
-        const why = c.slow ? '時間がかかりすぎて読めませんでした' : c.err ? '読めませんでした' : c.holiday && !c.on ? '手帳の祝日と重なるので外しています' : '';
+        const why = c.slow ? (c.code === 'net' ? `通信が切れました(${c.sec}秒)` : `時間がかかりすぎて読めませんでした(${c.sec}秒)`) : c.err ? '読めませんでした' : c.holiday && !c.on ? '手帳の祝日と重なるので外しています' : '';
         const dot = T.views.col(c) || '#616161';
         return `<div class="cal"><button class="chk${c.on ? ' on' : ''}" data-act="sh-g-cal" data-acct="${esc(a.id)}" data-id="${esc(c.id)}" aria-pressed="${c.on}"><span class="box"></span><span class="jp"><span class="cd" style="background:${dot}"></span>${esc(c.name)}</span></button>${why ? `<span class="why jp">${why}</span>` : ''}</div>`;
       }).join('');
@@ -255,6 +255,7 @@ T.sheets = (function () {
       return `<div class="acc"><div class="ah"><span class="mono">${esc(a.label)}</span>` +
         (err ? '<span class="gs err jp">! 読み込めませんでした</span>' : '<span class="gs on jp">つながっています</span>') +
         `<button class="x2 jp${armed ? ' warn' : ''}" data-act="sh-g-off" data-acct="${esc(a.id)}">${armed ? 'もう一度押すと、やめます' : 'やめる'}</button></div>` +
+        (a.ver ? `<p class="note-txt mono rly">中継 v${a.ver}${a.ver >= 3 ? (a.fast ? '・Google Calendar API あり' : '・Google Calendar API なし') : ''}</p>` : '') +
         (err ? `<p class="note-txt warn-txt">${esc(a.error)}${a.has ? '前に読み込んだ予定を表示しています。' : ''}</p>` : '') +
         (a.cals.some(c => c.slow) && !a.fast ? `<p class="note-txt warn-txt">時間がかかりすぎるカレンダーがあります。このアカウントの Apps Script で、コードを最新に貼りかえ、左の「サービス」の「＋」→「Google Calendar API」→「追加」→「デプロイを管理」→ 鉛筆 →「新バージョン」→「デプロイ」をすると、速く読めます(URL はそのまま)。</p>` : '') +
       (armed ? `<p class="note-txt">もう一度つなぐときは、Apps Script の画面で「reset」を実行してから、URL を貼ってください。</p>` : '') +

@@ -201,7 +201,7 @@ T.google = (function () {
     if (!cache) cache = { accts: {}, spans: [], at: 0, full: 0 };
     const prev = cache.accts[a.id];
     // fast: 中継に「Google Calendar API」のサービスがある(v3)。ないときは1か月ずつ読む
-    cache.accts[a.id] = { cals, events: prev ? prev.events : [], read: want.map(c => c.id), got: !!(prev && prev.got), fast: !!r0.fast };
+    cache.accts[a.id] = { cals, events: prev ? prev.events : [], read: want.map(c => c.id), got: !!(prev && prev.got), fast: !!r0.fast, ver: Number(r0.v) || 2 };
     changed(false);
     let fail = '';
     for (const p of ps) {
@@ -210,6 +210,7 @@ T.google = (function () {
         for (const c of want) {
           if (c.err) continue; // 読めなかった・時間がかかりすぎたカレンダーは、次に読むときに
           let r;
+          const t0 = Date.now();
           try {
             r = await call(a.url, { a: 'events', k: a.key, c: c.id, from: ms(q[0]), to: ms(T.addDays(q[1], 1)) });
             if (!r || !r.ok) throw r && r.err === 'key' ? 'key' : 'cal';
@@ -218,6 +219,8 @@ T.google = (function () {
             // 一覧は読めたのに通信が切れた = 返事が遅すぎて Safari が切った。そのカレンダーだけ飛ばす
             c.err = true;
             c.slow = e === 'timeout' || e === 'net';
+            c.code = typeof e === 'string' ? e : 'bad'; // 手がかり: どう失敗したか・何秒で
+            c.sec = Math.round((Date.now() - t0) / 1000);
             fail = c.slow ? 'timeout' : 'bad';
             changed(false);
             continue;
@@ -272,7 +275,7 @@ T.google = (function () {
     const drop = e => e.date <= to && e.end >= from && (!only || only.has(e.cal));
     const old = prev ? prev.events.filter(e => !drop(e)) : [];
     const ids = new Set(evs.map(e => e.id));
-    cache.accts[a.id] = { cals, events: old.filter(e => !ids.has(e.id)).concat(evs), read: prev ? prev.read : null, got: true, fast: prev ? prev.fast : false };
+    cache.accts[a.id] = { cals, events: old.filter(e => !ids.has(e.id)).concat(evs), read: prev ? prev.read : null, got: true, fast: prev ? prev.fast : false, ver: prev ? prev.ver : 1 };
   }
   // 読んだ範囲を覚える(重なる・となり合う範囲はまとめる)
   function addSpan(spans, s) {
@@ -359,7 +362,7 @@ T.google = (function () {
     status: status(), at: cache ? cache.at : 0, errCode: bad ? bad.errCode : '', error: bad ? bad.error : '',
     accts: accts().map((a, i) => {
       const s = st[a.id] || { status: 'ok', errCode: '', error: '' }, c = cache && cache.accts && cache.accts[a.id];
-      return { id: a.id, url: a.url, label: labelOf(a, i), has: !!(c && c.got), fast: !!(c && c.fast), status: s.status, errCode: s.errCode, error: s.error, cals: c ? c.cals.map(k => Object.assign({ on: isOn(a, k) }, k)) : [] };
+      return { id: a.id, url: a.url, label: labelOf(a, i), has: !!(c && c.got), fast: !!(c && c.fast), ver: c ? c.ver || 1 : 0, status: s.status, errCode: s.errCode, error: s.error, cals: c ? c.cals.map(k => Object.assign({ on: isOn(a, k) }, k)) : [] };
     })
     };
   };

@@ -1,7 +1,7 @@
 /* 共通の小さな道具(日付・文字・アイコン) */
 'use strict';
 const T = window.T = {};
-T.VERSION = '0.5.6';
+T.VERSION = '0.5.7';
 
 // 画面の状態。view = month | week | day | todo | year、cal = 最後に見た暦の画面、date = 表示の基準日('YYYY-MM-DD')
 T.state = { view: 'week', cal: 'week', date: '', side: 'L', tool: 'black', memo: 0, mode: 'spread' };
