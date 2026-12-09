@@ -150,7 +150,7 @@
     T.pics.render(bodyL);
     T.pics.render(bodyR);
     below.innerHTML = c.single ? belowHtml() : '';
-    ttabs.innerHTML = c.single ? '' : T.views.topTabs(S.view);
+    ttabs.innerHTML = T.views.topTabs(S.view); // 開いた画面も閉じた画面も、上のつめ
     idx.innerHTML = T.views.index(c);
     relayout();
     const r = shownRange();
@@ -201,7 +201,7 @@
     const dots = S.side === 'L'
       ? `<i class="on"></i><i></i><span class="jp hint">左へめくると ${L}</span>`
       : `<span class="jp jpr hint">右へめくると ${R}</span><i></i><i class="on"></i>`;
-    return `<button class="dots" data-act="flip" aria-label="${S.side === 'L' ? L : R}へめくる">${dots}</button>` + T.views.tabs(S.view, 'tabbar');
+    return `<button class="dots" data-act="flip" aria-label="${S.side === 'L' ? L : R}へめくる">${dots}</button>`;
   }
 
   function flip(side) {

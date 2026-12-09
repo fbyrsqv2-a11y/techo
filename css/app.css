@@ -97,8 +97,14 @@ canvas.ink { position: absolute; left: 0; top: 0; pointer-events: none; z-index:
 #app.single { padding-bottom: 0; background: var(--paper); }
 /* 閉じた画面も見開きと同じ並び: 上の机の帯に道具、月のつめはページの右の外(机の帯) */
 .single .vp { background: var(--desk); }
-#app.single + .dock { right: calc(env(safe-area-inset-right) + 24px); }
-.single .track { top: 34px; width: calc(200% - 48px); transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
+#app.single + .dock { right: calc(env(safe-area-inset-right) + 24px); gap: 1px; }
+#app.single + .dock .tool { width: 34px; }
+/* 閉じた画面の上のつめ: 開いた画面と同じ形。幅が狭いので漢字だけ */
+.single .ttabs { position: absolute; z-index: 4; left: 6px; top: 8px; display: flex; gap: 2px; }
+.single .tt { padding: 0 7px; }
+.single .tt .mono { display: none; }
+.single .zm { right: 24px; overflow: hidden; } /* 隣のページが月のつめのすき間からのぞかないように */
+.single .track { top: 34px; width: 200%; transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
 .single .pg { width: 50%; flex-shrink: 0; }
 .single.side-R .track { transform: translateX(-50%); }
 .single .L .pb { padding: 12px 18px 0; }
