@@ -175,15 +175,15 @@
       const ad = (hol ? `<span class="jp hol">${hol}</span>` : '') + (all.length
         ? all.map(e => `<button class="adb" data-act="ev" data-id="${esc(e.id)}"${col(e) ? ` style="box-shadow:inset 4px 0 0 ${col(e)}"` : ''}><span class="jp">${esc(e.title)}</span></button>`).join('')
         : (hol ? '' : '<span class="jp none">終日の予定なし</span>'));
-      // 時間割は 8時〜20時。高さ 324 を基準にした % で置く(幅に合わせて縦横同じ比率で縮む)
-      const Y = min => 6 + (min - 480) / 60 * 26;
+      // 時間割は 0時〜24時(24時間)。高さ 324 を基準にした % で置く(1時間 = 13)
+      const Y = min => 6 + min / 60 * 13;
       const P = y => (y / 324 * 100).toFixed(3) + '%';
       let g = '';
-      for (let h = 8; h <= 20; h++) { const y = 6 + (h - 8) * 26; g += `<div class="hr" style="top:${P(y)}"></div><span class="hl mono" style="top:${P(y)}">${pad(h)}</span>`; }
+      for (let h = 0; h <= 24; h++) { const y = 6 + h * 13; g += `<div class="hr" style="top:${P(y)}"></div><span class="hl mono" style="top:${P(y)}">${pad(h)}</span>`; }
       const blocks = layoutEvents(timed).map(({ e, s, en, col, cols }) => {
-        let top = Y(Math.max(s, 480)), bot = Y(Math.min(en, 1200));
-        if (bot - top < 22) { if (top > 296) top = 296; bot = top + 22; }
-        const hgt = bot - top, two = hgt >= 46;
+        let top = Y(Math.max(s, 0)), bot = Y(Math.min(en, 1440));
+        if (bot - top < 13) { if (top > 305) top = 305; bot = top + 13; }
+        const hgt = bot - top, two = hgt >= 32;
         const time = two && e.endTime ? `${e.start} — ${e.endTime}` : e.start;
         const c = T.views.col(e), pos = `top:${P(top)};height:${P(hgt)};left:calc(10.8% + 89.2% * ${col} / ${cols});width:calc(89.2% / ${cols} - ${cols > 1 ? 3 : 0}px)${c ? ';border-left-color:' + c : ''}`;
         return `<div class="eb${two ? '' : ' one'}" data-act="ev" data-id="${esc(e.id)}" style="${pos}"><span class="mono">${c ? `<span class="gc">${dot(c)}</span>` : '○'} ${time}</span><span class="jp t">${esc(e.title)}</span>${!two && e.note && cols === 1 ? `<span class="jp jpr nt">${esc(e.note)}</span>` : ''}</div>`;

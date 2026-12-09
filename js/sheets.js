@@ -268,6 +268,7 @@ T.sheets = (function () {
       `</div>`;
   }
 
+  const BANDS = [['#B23A2B', '赤'], ['#1A1A1A', '黒'], ['#2E3D5C', '紺'], ['#45604B', '緑'], ['#C49A2C', '黄'], ['#E9E4D8', '白'], ['none', 'なし']];
   function settings() {
     const st = T.data.settings;
     let armed = false, el, pending = null;
@@ -276,7 +277,8 @@ T.sheets = (function () {
       `<div class="set">${chk('sh-finger', st.fingerDraw, 'メモのページで指でも書く')}<p class="note-txt">Apple Pencil を使うときはオフがおすすめです(指はページめくりなどの操作だけになります)。</p></div>` +
       `<div class="set">${chk('sh-cover', T.app.coverOn(), '開いたときに表紙を出す')}<p class="note-txt">表紙の画像: ${T.app.coverImage() ? '選んだ画像(見開きの裏表紙から表表紙にまたがって出ます)' : 'なし(黒い布の表紙)'}</p>` +
         `<div class="row2"><button class="btn" data-act="sh-cimg"><span class="jp jpc">画像を選ぶ</span></button>${T.app.coverImage() ? '<button class="btn" data-act="sh-cimg-off"><span class="jp jpc">画像を外す</span></button>' : ''}</div>` +
-        `<input type="file" name="cimg" accept="image/*" hidden></div>` +
+        `<input type="file" name="cimg" accept="image/*" hidden>` +
+        `<p class="note-txt">ゴムバンドの色</p><div class="bsw">${BANDS.map(([c, n]) => `<button data-act="sh-band" data-c="${c}" class="${c === 'none' ? 'no' : ''}${(T.app.bandColor() || BANDS[0][0]) === c ? ' on' : ''}"${c === 'none' ? '' : ` style="background:${c}"`} aria-label="${n}">${c === 'none' ? 'なし' : ''}</button>`).join('')}</div></div>` +
       `<div class="set"><div class="k2 jp">サンプル</div>` + (st.sample
         ? `<button class="btn wide${armed ? ' warn' : ''}" data-act="sh-sample-off"><span class="jp jpc">${armed ? 'もう一度押すと消します' : 'サンプルの予定とやることを消す'}</span></button>`
         : `<button class="btn wide" data-act="sh-sample-on"><span class="jp jpc">サンプルを表示する</span></button>`) + `</div>` +
@@ -324,6 +326,7 @@ T.sheets = (function () {
       } else if (a === 'sh-finger') { st.fingerDraw = !st.fingerDraw; T.data.saveSettings(); redraw(); }
       else if (a === 'sh-cover') { T.app.setCover(!T.app.coverOn()); redraw(); }
       else if (a === 'sh-cimg') el.querySelector('[name=cimg]').click();
+      else if (a === 'sh-band') { const c = btn.dataset.c; T.app.setBandColor(c === BANDS[0][0] ? '' : c); redraw(); }
       else if (a === 'sh-cimg-off') { await T.app.setCoverImage(''); redraw(); T.toast('表紙の画像を外しました'); }
       else if (a === 'sh-sample-off') {
         if (!armed) { armed = true; redraw(); return; }

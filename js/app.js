@@ -26,6 +26,8 @@
     coverOn() { try { return localStorage.getItem(COVER) !== 'off'; } catch (e) { return true; } },
     coverImage() { return T.store.peek('coverImg') || ''; },
     async setCoverImage(url) { T.store.set('coverImg', url || undefined); await useCoverImage(url); },
+    bandColor() { return T.store.peek('bandColor') || ''; },
+    setBandColor(c) { T.store.set('bandColor', c || undefined); useBand(c); },
     setCover(on) { try { if (on) localStorage.removeItem(COVER); else localStorage.setItem(COVER, 'off'); } catch (e) { /* 保存できなくても動く */ } }
   };
 
@@ -99,6 +101,13 @@
       e.backgroundSize = `${w}px ${h}px`;
       e.backgroundPosition = `${ox - off}px ${oy}px`;
     });
+  }
+  // ゴムバンドの色('' = 赤、'none' = なし)
+  function useBand(c) {
+    const cv = document.getElementById('cover');
+    if (!cv) return;
+    cv.classList.toggle('noband', c === 'none');
+    cv.style.setProperty('--band', c && c !== 'none' ? c : '');
   }
   function useCoverImage(url) {
     if (!url) { coverImg = null; placeCoverImage(); return Promise.resolve(); }
@@ -678,6 +687,7 @@
     await T.data.load();
     await T.google.load();
     useCoverImage(await T.store.get('coverImg', ''));
+    useBand(await T.store.get('bandColor', ''));
     S.mode = detectMode();
     layerL = new T.ink.Layer(pgL);
     layerR = new T.ink.Layer(pgR);

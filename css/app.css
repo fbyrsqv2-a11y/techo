@@ -203,9 +203,9 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .ad .none { font-size: 11.5px; color: var(--g3); }
 .ad .hol { font-size: 11.5px; }
 .adb { height: 18px; padding: 0 5px; background: var(--ink); color: var(--paper); font-size: 11.5px; line-height: 18px; }
-.tg { position: relative; flex-shrink: 0; margin-top: 4px; aspect-ratio: 408 / 324; }
+.tg { position: relative; flex: 1; min-height: 0; margin: 8px 0 6px; } /* 0時〜24時。ページの残りいっぱいに */
 .hr { position: absolute; left: 9.3%; right: 0; height: 1px; background: var(--rule); }
-.hl { position: absolute; left: 0; font-size: 12px; line-height: 12px; color: var(--g1); transform: translateY(-50%); }
+.hl { position: absolute; left: 0; font-size: 11px; line-height: 11px; color: var(--g1); transform: translateY(-50%); }
 .eb {
   position: absolute; border-left: 3px solid var(--ink); background: rgba(30, 30, 30, .07); padding: 2px 8px;
   display: flex; flex-direction: column; justify-content: center; gap: 2px; overflow: hidden; white-space: nowrap;
@@ -214,12 +214,18 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .eb .mono { font-size: 13px; }
 .eb .t { font-size: 14px; }
 .eb .nt { margin-left: auto; font-size: 14px; }
-.tdh { margin-top: 10px; flex-shrink: 0; display: flex; align-items: flex-end; gap: 10px; padding-bottom: 4px; border-bottom: 1px solid var(--ink); }
+.tdh { margin-top: 4px; flex-shrink: 0; display: flex; align-items: flex-end; gap: 10px; padding-bottom: 4px; border-bottom: 1px solid var(--ink); }
 .tdh .mono { font-size: 13px; letter-spacing: .06em; }
 .lbl { margin-left: auto; font-size: 11.5px; color: var(--g3); }
 .plus { width: 28px; height: 24px; margin: -6px -1px -4px 0; font-size: 17px; line-height: 1; }
 .tl { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 3px; padding: 6px 0 4px; }
 .single .tl { padding-bottom: 8px; }
+.tdh + .tl { flex: 0 0 auto; max-height: 92px; padding-bottom: 2px; } /* 日のやること: 中身の分だけ(多いときは中で動かす) */
+.tdh + .tl .empty { margin: 4px 0; }
+.bsw { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.bsw button { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
+.bsw button.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
+.bsw .no { background: var(--paper); font-size: 12px; color: var(--g2); }
 
 /* ---------- ToDo ---------- */
 .tdl { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; }
@@ -378,11 +384,10 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .cv-sub { margin-top: 16px; font-family: var(--mono); font-weight: 500; font-size: 13px; letter-spacing: .22em; color: #8E897F; }
 .cv-foot { margin-top: auto; }
 .cv-name { font-size: 15px; letter-spacing: .3em; color: #8E897F; }
-.band { position: absolute; right: 64px; top: 0; bottom: 0; width: 14px; z-index: 3; background: linear-gradient(90deg, #7E2416, #C23B26 35%, #B43724 70%, #7E2416); box-shadow: 2px 0 3px rgba(0, 0, 0, .45), -1px 0 2px rgba(0, 0, 0, .3); }
-.cv-hint { position: absolute; right: 18px; bottom: 14px; z-index: 4; font-size: 12px; color: rgba(255, 255, 255, .55); letter-spacing: .04em; transition: opacity .3s; }
+.band { position: absolute; right: 64px; top: 0; bottom: 0; width: 10px; z-index: 3; background: var(--band, #B23A2B); } /* ゴムバンド: 平らな1色(色は設定で選ぶ) */
+.cover.noband .band { display: none; }
 /* 画像の表紙: 1枚の画像を裏表紙・背・表表紙にまたがって出す(位置は JS で合わせる)。字は消して、ゴムバンドは残す */
 .cover.img .cv-in, .cover.img .bmark, .cover.img .sp-t { display: none; }
-.cover.img .cv-hint { text-shadow: 0 1px 2px rgba(0, 0, 0, .6); color: rgba(255, 255, 255, .8); }
 /* 開く: 表表紙が背を軸に左へめくれる。裏表紙と背は消える */
 .cover.open { pointer-events: none; }
 .cover.open .front { transform: rotateY(-180deg); }
