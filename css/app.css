@@ -199,7 +199,15 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 
 /* 見開きの月: 2ページ分の1枚。マスが広いので、予定は時刻つきで字を大きく */
 .full .pg.R, .full .fold { display: none; }
-.spread.full .L .pb { padding-right: 30px; }
+.spread.full .pg.L::after { content: ''; position: absolute; z-index: 3; left: calc(50% - 1.5px); top: 0; bottom: 0; width: 3px; background: var(--fold); pointer-events: none; } /* 見開きの真ん中の折り目(ここを軸にめくれる) */
+.spread.full .L .pb { padding: 8px 28px 14px; } /* 左右を同じにして、真ん中の列の境 = 折り目 */
+.spread.full .wd { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.spread.full .mg { position: relative; padding-right: 12.5%; } /* 右の 1/8 は通しのメモ欄 */
+.spread.full .mc:nth-child(4) { padding-right: 6px; }
+.spread.full .mc:nth-child(5) { border-left: 0; padding-left: 10px; }
+.spread.full .wd span:nth-child(5) { padding-left: 10px; }
+.wm { color: var(--g3); letter-spacing: .1em; }
+.pb .mg > .mw { position: absolute; right: 0; top: 0; bottom: 0; width: 12.5%; border-top: 1px solid var(--ink); border-left: 1px solid var(--rule); }
 .single.full .track { width: 100%; }
 .single.full .pg { width: 100%; }
 .single.full .below { display: none; }

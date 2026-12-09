@@ -545,7 +545,7 @@
     if (tn || Z.k > 1) return null;
     const to = target(dir);
     if (!to) return null;
-    const single = S.mode === 'single' || full(), from = { view: S.view, date: S.date, side: S.side, memo: S.memo }; // 1ページずつめくる
+    const single = S.mode === 'single', wide = full(), from = { view: S.view, date: S.date, side: S.side, memo: S.memo }; // wide = 見開きで1枚(月): 真ん中の折り目を軸にめくる
     closePop();
     const vr = vp.getBoundingClientRect();
     const box = el => { const r = el.getBoundingClientRect(); return [r.left - vr.left, r.top - vr.top, r.width, r.height]; };
@@ -569,10 +569,14 @@
       return f;
     };
     let sheet, shade, a0, a1, front, back;
+    // 月の見開き: 1枚のページの左半分・右半分を、それぞれ見開きの片ページとして写す
+    const half = side => { const c = snap(pgL), w = pgL.offsetWidth; c.style.setProperty('width', w + 'px', 'important'); c.style.left = (side === 'R' ? -w / 2 : 0) + 'px'; return c; };
+    const sL = () => wide ? half('L') : snap(pgL), sR = () => wide ? half('R') : snap(pgR);
     if (!single) {
-      const bL = box(pgL), bR = box(pgR);
-      if (dir > 0) { put('tstat', bL, [snap(pgL)]); shade = put('tshade thl', bR); sheet = put('tsheet thl', bR, [front = face('fr', snap(pgR)), back = face('bk')]); a0 = 0; a1 = -180; }
-      else { put('tstat', bR, [snap(pgR)]); shade = put('tshade thr', bL); sheet = put('tsheet thr', bL, [front = face('fr', snap(pgL)), back = face('bk')]); a0 = 0; a1 = 180; }
+      let bL = box(pgL), bR = box(pgR);
+      if (wide) { const w = bL[2] / 2; bR = [bL[0] + w, bL[1], w, bL[3]]; bL = [bL[0], bL[1], w, bL[3]]; }
+      if (dir > 0) { put('tstat', bL, [sL()]); shade = put('tshade thl', bR); sheet = put('tsheet thl', bR, [front = face('fr', sR()), back = face('bk')]); a0 = 0; a1 = -180; }
+      else { put('tstat', bR, [sR()]); shade = put('tshade thr', bL); sheet = put('tsheet thr', bL, [front = face('fr', sL()), back = face('bk')]); a0 = 0; a1 = 180; }
     } else {
       const P = T.app.page(), b = box(P);
       if (dir > 0) { shade = put('tshade thl', b); sheet = put('tsheet thl', b, [front = face('fr', snap(P)), back = face('bk blank')]); a0 = 0; a1 = -180; }
@@ -589,7 +593,7 @@
     turnShow(t, 0);
     Object.assign(S, to);
     await render();
-    if (!single) back.prepend(snap(dir > 0 ? pgL : pgR)); // 裏 = めくった先のページ
+    if (!single) back.prepend(dir > 0 ? sL() : sR()); // 裏 = めくった先のページ
     else if (dir < 0) front.prepend(snap(T.app.page()));
     t.ready = true;
     return t;

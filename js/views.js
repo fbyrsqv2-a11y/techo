@@ -126,10 +126,11 @@
   // 月は見開き全体(閉じた画面も1ページ)がカレンダー。メモのページはない(週・日だけ)
   const month = {
     full: true,
-    keys() { return monthWeeks().map(w => 'mr:' + w); },
+    keys() { return monthWeeks().map(w => 'mr:' + w).concat('mm:' + T.state.date.slice(0, 7)); },
     left(c) {
       const ms = T.monthStart(T.state.date), A = T.parse(ms), m = ms.slice(0, 7), ws = monthWeeks();
-      const wd = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x, i) => `<span${i === 0 ? ' class="red"' : ''}>${x}</span>`).join('');
+      // 見開き: 右端に上から下まで通しのメモの列を足して 4列 | 4列。折り目が水曜と木曜の境になる
+      const wd = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x, i) => `<span${i === 0 ? ' class="red"' : ''}>${x}</span>`).join('') + (c.single ? '' : '<span class="wm">MEMO</span>');
       const rows = ws.map(w => {
         let h = '';
         for (let i = 0; i < 7; i++) h += monthCell(T.addDays(w, i), m, c);
@@ -137,7 +138,7 @@
       }).join('');
       const add = `<button class="btn sm" data-act="addEvent"><span class="jp jpc">＋ 予定</span></button>`;
       return `<div class="hd"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub">${T.MON[A.getMonth()]} ${A.getFullYear()}<br>MONTH</div>${arrows('月', (c.single ? '' : gbtn(' mg-g')) + add)}</div>` +
-        `<div class="wd">${wd}</div><div class="mg" style="grid-template-rows:repeat(${ws.length},minmax(0,1fr))">${rows}</div>`;
+        `<div class="wd">${wd}</div><div class="mg" style="grid-template-rows:repeat(${ws.length},minmax(0,1fr))">${rows}${c.single ? '' : `<div class="mw" data-ink="mm:${m}"></div>`}</div>`;
     },
     right() { return ''; }
   };
