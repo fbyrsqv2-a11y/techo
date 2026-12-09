@@ -410,6 +410,17 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .cal .chk { flex: 1; min-width: 0; }
 .cal .chk .jp { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cal .why { font-size: 11px; color: var(--g3); flex-shrink: 0; }
+/* Googleのアカウントごとの枠 */
+.acc { margin-top: 10px; border: 1px solid var(--rule); padding: 4px 10px 6px; }
+.acc .ah { display: flex; align-items: center; gap: 8px; min-height: 34px; border-bottom: 1px solid var(--rule2); }
+.acc .ah .mono { font-size: 13.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc .ah .gs { margin-left: auto; flex-shrink: 0; }
+.acc .ah .x2 { font-size: 11.5px; color: var(--g2); text-decoration: underline; text-underline-offset: 3px; margin-left: 6px; padding: 8px 0; flex-shrink: 0; }
+.acc .ah .x2.warn { color: var(--red); }
+.acc .cal:last-child { border-bottom: 0; }
+.acc .steps { margin-top: 6px; }
+.gev .acl { display: block; font-size: 11px; color: var(--g3); margin-top: 2px; overflow-wrap: anywhere; }
+.set > .btn.wide[data-act=sh-g-add] { margin-top: 10px; }
 .cd { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
 .jp .cd { width: 11.4px; margin-right: 8px; } /* 長体の中でも丸に見えるように */
 .btn.quiet { border-color: var(--g3); color: var(--g1); }

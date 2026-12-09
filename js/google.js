@@ -1,5 +1,5 @@
-/* Googleカレンダー連携(読むだけ)
-   自分の Google アカウントに置いた Apps Script(app/google/Code.gs)を中継にして、予定を読む。
+/* Googleカレンダー連携(読むだけ・複数のアカウント)
+   アカウントごとに、その Google アカウントに置いた Apps Script(app/google/Code.gs)を中継にして、予定を読む。
    - つなぐ: 中継の URL に a=pair を送ると、最初の1台にだけ合言葉(key)が返る
    - 読む: a=events に合言葉と範囲(ミリ秒)を付けて送る
    - 中継の URL と合言葉(gconf)・読んだ予定(gcal)は、この端末の中だけ。バックアップには入れない */
@@ -23,21 +23,37 @@ T.google = (function () {
   const hex = c => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : '');
   const calColor = c => { const h = hex(c); return CAL_COLOR[h] || h || '#616161'; };
 
-  let conf = null;    // { url, key, sel: { カレンダーID: true/false } }
-  let cache = null;   // { cals, events, spans: [[from, to]], at }
-  let status = 'off'; // off | ok | busy | err
-  let error = '', errCode = '';
+  // conf  = { accts: [{ id, url, key, label: メールアドレス, sel: { カレンダーID: true/false } }] }
+  // cache = { accts: { id: { cals, events } }, spans: [[from, to]](全部のアカウントで読んだ範囲), at, full }
+  let conf = null, cache = null;
   let busy = null, ver = 0, memo = null, failAt = 0;
+  const st = {}; // アカウントごとの状態 { status: ok | err, errCode, error }
   const listeners = [];
+  const accts = () => (conf ? conf.accts : []);
 
   async function load() {
     conf = (await T.store.get(CONF, null)) || null;
     cache = (await T.store.get(CACHE, null)) || null;
-    status = conf ? 'ok' : 'off';
+    // v0.5 の形(アカウント1つ)から移す
+    if (conf && !conf.accts) {
+      const id = 'a' + T.uid();
+      conf = { accts: [{ id, url: conf.url, key: conf.key, label: '', sel: conf.sel || {} }] };
+      if (cache && !cache.accts) cache = { accts: { [id]: { cals: cache.cals || [], events: cache.events || [] } }, spans: cache.spans || [], at: cache.at || 0, full: cache.full || 0 };
+      saveConf();
+      if (cache) saveCache();
+    }
+    if (conf && !conf.accts.length) conf = null;
   }
-  const on = () => !!conf;
+  const on = () => !!conf && conf.accts.length > 0;
   const saveConf = () => T.store.set(CONF, conf);
   const saveCache = () => T.store.set(CACHE, cache);
+
+  // 全体の状態: off | busy | err(どれかのアカウントが読めない)| ok
+  function status() {
+    if (!on()) return 'off';
+    if (busy) return 'busy';
+    return accts().some(a => st[a.id] && st[a.id].status === 'err') ? 'err' : 'ok';
+  }
 
   /* ---------- 通信 ---------- */
   async function call(url, params) {
@@ -59,35 +75,49 @@ T.google = (function () {
     timeout: 'Google の返事が来ませんでした。しばらくしてから、もう一度試してください。',
     http: '中継が見つかりませんでした。URL と、デプロイが残っているかを確かめてください。',
     html: '中継の返事が読めませんでした。公開の設定(実行するユーザー「自分」、アクセスできるユーザー「全員」)を確かめてください。',
-    key: '中継とのつながりが切れました(reset した、または中継を作り直した)。「つなぐのをやめる」を押してから、もう一度つないでください。',
+    key: '中継とのつながりが切れました(reset した、または中継を作り直した)。このアカウントの「やめる」を押してから、もう一度つないでください。',
+    same: 'この中継(アカウント)は、もうつながっています。',
     bad: '中継から思わない返事が来ました。中継のコードが最新か確かめてください。'
   };
   const msgOf = e => MSG[e] || MSG.bad;
 
+
+  // アカウントを足す(1つめも同じ)
   async function connect(raw) {
     const url = String(raw || '').trim().replace(/[?#].*$/, '');
     if (/\/dev$/.test(url)) throw msgOf('dev');
     if (!RE.test(url)) throw msgOf('url');
+    if (accts().some(a => a.url === url)) throw msgOf('same');
     let r;
     try { r = await call(url, { a: 'pair' }); } catch (e) { throw msgOf(e); }
     if (!r || !r.ok) throw msgOf(r && r.err === 'paired' ? 'paired' : 'bad');
     if (typeof r.key !== 'string' || r.key.length < 32) throw msgOf('bad');
-    conf = { url, key: r.key, sel: {} };
-    cache = null;
+    const id = 'a' + T.uid();
+    if (!conf) conf = { accts: [] };
+    conf.accts.push({ id, url, key: r.key, label: '', sel: {} });
     saveConf();
-    status = 'ok';
+    if (cache) cache.full = 0; // 足したアカウントの分も、ふだんの範囲を読みなおす
     await sync();
     changed(true); // 読めなくても、サンプルの予定は外す
-    return status === 'ok';
+    return !st[id] || st[id].status === 'ok';
   }
 
-  function disconnect() {
-    conf = null;
-    cache = null;
-    status = 'off';
-    error = errCode = '';
-    T.store.set(CONF, undefined);
-    T.store.set(CACHE, undefined);
+  // アカウントをやめる(id がなければ全部)
+  function disconnect(id) {
+    const keep = id ? accts().filter(a => a.id !== id) : [];
+    if (cache && cache.accts) delete cache.accts[id];
+    delete st[id];
+    if (!keep.length) {
+      conf = null;
+      cache = null;
+      Object.keys(st).forEach(k => delete st[k]);
+      T.store.set(CONF, undefined);
+      T.store.set(CACHE, undefined);
+    } else {
+      conf.accts = keep;
+      saveConf();
+      if (cache) saveCache();
+    }
     changed(true);
   }
 
@@ -98,39 +128,54 @@ T.google = (function () {
     return [T.addMonths(t, -PAST), T.addDays(T.addMonths(t, AHEAD + 1), -1)];
   }
 
+  // 全部のアカウントを同時に読む。読めたアカウントの分だけ入れかえる
   function sync(range) {
-    if (!conf) return Promise.resolve();
+    if (!on()) return Promise.resolve();
     if (busy) return busy;
     const full = !range, [from, to] = range || defaultRange();
-    status = 'busy';
-    changed(false);
     busy = (async () => {
       const before = sig();
-      try {
-        const r = await call(conf.url, { a: 'events', k: conf.key, from: ms(from), to: ms(T.addDays(to, 1)) });
-        if (!r || !r.ok) throw r && r.err === 'key' ? 'key' : 'bad';
-        merge(r, from, to, full);
-        status = 'ok';
-        error = errCode = '';
-      } catch (e) {
-        status = 'err';
-        failAt = Date.now();
-        errCode = typeof e === 'string' ? e : 'bad';
-        error = msgOf(errCode);
-      } finally {
-        busy = null;
+      const list = accts().slice();
+      await Promise.all(list.map(async a => {
+        try {
+          const r = await call(a.url, { a: 'events', k: a.key, from: ms(from), to: ms(T.addDays(to, 1)) });
+          if (!r || !r.ok) throw r && r.err === 'key' ? 'key' : 'bad';
+          merge(a, r, from, to);
+          st[a.id] = { status: 'ok', errCode: '', error: '' };
+        } catch (e) {
+          const code = typeof e === 'string' ? e : 'bad';
+          st[a.id] = { status: 'err', errCode: code, error: msgOf(code) };
+          failAt = Date.now();
+        }
+      }));
+      // 読めた範囲を覚える(合言葉が合わないアカウントは、つなぎ直すまで待たない)
+      const done = list.every(a => st[a.id].status === 'ok' || st[a.id].errCode === 'key');
+      const anyOk = list.some(a => st[a.id].status === 'ok');
+      if (cache && anyOk) {
+        const now = Date.now();
+        cache.at = now;
+        if (done) {
+          cache.spans = full ? [[from, to]] : addSpan(cache.spans, [from, to]);
+          if (full) cache.full = now;
+        }
+        saveCache();
       }
+      busy = null;
       changed(sig() !== before);
     })();
+    changed(false);
     return busy;
   }
 
   const hm = d => `${T.pad(d.getHours())}:${T.pad(d.getMinutes())}`;
-  function merge(r, from, to, full) {
+  function merge(a, r, from, to) {
     const cals = (r.cals || []).map(c => ({
       id: String(c.id), name: c.primary ? 'メインのカレンダー' : String(c.name || ''), color: calColor(c.color),
       def: c.selected !== false && !c.hidden && !HOLIDAY.test(c.id), holiday: HOLIDAY.test(c.id), err: !!c.err
     }));
+    // アカウントの名前は、メインのカレンダーの ID(= メールアドレス)
+    const pri = (r.cals || []).find(c => c.primary);
+    if (pri && /@/.test(pri.id) && a.label !== String(pri.id)) { a.label = String(pri.id); saveConf(); }
     const evs = [];
     for (const e of r.events || []) {
       const cal = cals[e.c];
@@ -139,19 +184,18 @@ T.google = (function () {
       if (e.d) {
         Object.assign(o, { allDay: true, date: e.d, end: e.e && e.e >= e.d ? e.e : e.d, start: '', endTime: '' });
       } else if (e.s && e.f >= e.s) {
-        const a = new Date(e.s), b = new Date(e.f), last = new Date(Math.max(e.s, e.f - 1));
-        const endTime = T.ymd(b) !== T.ymd(a) && b.getHours() === 0 && b.getMinutes() === 0 ? '24:00' : hm(b);
-        Object.assign(o, { allDay: false, date: T.ymd(a), end: T.ymd(last), start: hm(a), endTime });
+        const s0 = new Date(e.s), f0 = new Date(e.f), last = new Date(Math.max(e.s, e.f - 1));
+        const endTime = T.ymd(f0) !== T.ymd(s0) && f0.getHours() === 0 && f0.getMinutes() === 0 ? '24:00' : hm(f0);
+        Object.assign(o, { allDay: false, date: T.ymd(s0), end: T.ymd(last), start: hm(s0), endTime });
       } else continue;
       o.id = 'g:' + e.id + '@' + (e.s || e.d);
       evs.push(o);
     }
-    const old = cache && cache.events ? cache.events.filter(e => e.end < from || e.date > to) : [];
+    if (!cache) cache = { accts: {}, spans: [], at: 0, full: 0 };
+    const prev = cache.accts[a.id];
+    const old = prev ? prev.events.filter(e => e.end < from || e.date > to) : [];
     const ids = new Set(evs.map(e => e.id));
-    // ふだんの範囲を読みなおしたら、ほかの範囲は「古い」ことにする(見に行ったときに読みなおす。予定は圏外用に残す)
-    const now = Date.now();
-    cache = { cals, events: old.filter(e => !ids.has(e.id)).concat(evs), spans: full ? [[from, to]] : addSpan(cache ? cache.spans : [], [from, to]), at: now, full: full ? now : (cache && cache.full) || 0 };
-    saveCache();
+    cache.accts[a.id] = { cals, events: old.filter(e => !ids.has(e.id)).concat(evs) };
   }
   // 読んだ範囲を覚える(重なる・となり合う範囲はまとめる)
   function addSpan(spans, s) {
@@ -167,34 +211,50 @@ T.google = (function () {
 
   // 画面に出す日付がまだ読んでいない範囲なら、その前後を読む
   function ensure(a, b) {
-    if (!conf || busy || covered(a, b)) return;
-    if (status === 'err' && (errCode === 'key' || Date.now() - failAt < 60000)) return; // 読めなかった直後は続けて試さない
+    if (!on() || busy || covered(a, b)) return;
+    if (Date.now() - failAt < 60000) return; // 読めなかった直後は続けて試さない
+    if (accts().every(x => st[x.id] && st[x.id].errCode === 'key')) return; // 合言葉が合わないあいだは読みに行かない
     sync([T.addMonths(a, -1), T.addDays(T.addMonths(b, 2), -1)]);
   }
   // 手帳を開いたとき・戻ったとき
   function wake(force) {
-    if (!conf) return;
+    if (!on()) return;
     if (force || !cache || Date.now() - (cache.full || 0) > STALE) sync();
   }
 
   /* ---------- 画面へ ---------- */
-  const isOn = cal => (conf && conf.sel && cal.id in conf.sel ? !!conf.sel[cal.id] : cal.def);
-  function setCal(id, v) {
-    if (!conf) return;
-    conf.sel = Object.assign({}, conf.sel, { [id]: !!v });
+  const isOn = (a, cal) => (a.sel && cal.id in a.sel ? !!a.sel[cal.id] : cal.def);
+  function setCal(acctId, calId, v) {
+    const a = accts().find(x => x.id === acctId);
+    if (!a) return;
+    a.sel = Object.assign({}, a.sel, { [calId]: !!v });
     saveConf();
     changed(true);
   }
-  // 表示するカレンダーの予定(色付き)
+  const labelOf = (a, i) => a.label || 'アカウント' + (i + 1);
+  // 表示するカレンダーの予定(色付き)。同じ予定が2つのアカウントにあるとき(共有・招待)は1つだけ出す
   function events() {
-    if (!conf || !cache) return [];
+    if (!on() || !cache || !cache.accts) return [];
     if (memo && memo.v === ver) return memo.list;
-    const cal = Object.fromEntries(cache.cals.map(c => [c.id, c]));
-    const list = cache.events.filter(e => cal[e.cal] && isOn(cal[e.cal])).map(e => Object.assign({}, e, { color: e.color || cal[e.cal].color, calColor: cal[e.cal].color, calName: cal[e.cal].name }));
+    const list = [], seen = new Set();
+    accts().forEach((a, i) => {
+      const c = cache.accts[a.id];
+      if (!c) return;
+      const cal = Object.fromEntries(c.cals.map(x => [x.id, x]));
+      for (const e of c.events) {
+        const k = cal[e.cal];
+        if (!k || !isOn(a, k) || seen.has(e.id)) continue;
+        seen.add(e.id);
+        list.push(Object.assign({}, e, { color: e.color || k.color, calColor: k.color, calName: k.name, acct: labelOf(a, i) }));
+      }
+    });
     memo = { v: ver, list };
     return list;
   }
-  function sig() { return cache ? cache.events.length + '|' + JSON.stringify(cache.events.map(e => e.id + e.title + e.date + e.end + e.start + e.endTime + e.color + e.where + e.note)) + JSON.stringify(cache.cals) : ''; }
+  function sig() {
+    if (!cache || !cache.accts) return '';
+    return JSON.stringify(Object.values(cache.accts).map(c => [c.cals, c.events.map(e => e.id + e.title + e.date + e.end + e.start + e.endTime + e.color + e.where + e.note)]));
+  }
 
   // 状態が変わったら、道具の「GOOGLE」と設定を描きなおす。予定が変わったときだけ画面も描きなおす
   function changed(redraw) {
@@ -207,12 +267,22 @@ T.google = (function () {
   const onChange = f => { listeners.push(f); return () => { const i = listeners.indexOf(f); if (i >= 0) listeners.splice(i, 1); }; };
 
   function label() {
-    if (status === 'off') return { txt: '未接続', cls: '', aria: '設定(Googleカレンダー: 未接続)' };
-    if (status === 'busy') return { txt: '読込中', cls: 'busy', aria: '設定(Googleカレンダー: 読み込み中)' };
-    if (status === 'err') return { txt: '!', cls: 'err', aria: '設定(Googleカレンダー: 読み込めませんでした)' };
+    const s = status();
+    if (s === 'off') return { txt: '未接続', cls: '', aria: '設定(Googleカレンダー: 未接続)' };
+    if (s === 'busy') return { txt: '読込中', cls: 'busy', aria: '設定(Googleカレンダー: 読み込み中)' };
+    if (s === 'err') return { txt: '!', cls: 'err', aria: '設定(Googleカレンダー: 読み込めないアカウントがあります)' };
     return { txt: '✓', cls: 'ok', aria: '設定(Googleカレンダー: つながっています)' };
   }
-  const info = () => ({ status, error, errCode, at: cache ? cache.at : 0, cals: cache ? cache.cals.map(c => Object.assign({ on: isOn(c) }, c)) : [], url: conf ? conf.url : '' });
+  const info = () => {
+    const bad = accts().map(a => st[a.id]).find(s => s && s.status === 'err'); // 全体の理由 = 読めない最初のアカウントの理由
+    return {
+    status: status(), at: cache ? cache.at : 0, errCode: bad ? bad.errCode : '', error: bad ? bad.error : '',
+    accts: accts().map((a, i) => {
+      const s = st[a.id] || { status: 'ok', errCode: '', error: '' }, c = cache && cache.accts && cache.accts[a.id];
+      return { id: a.id, url: a.url, label: labelOf(a, i), status: s.status, errCode: s.errCode, error: s.error, cals: c ? c.cals.map(k => Object.assign({ on: isOn(a, k) }, k)) : [] };
+    })
+    };
+  };
 
   return { load, on, connect, disconnect, sync, ensure, wake, setCal, events, label, info, onChange, calColor, EV_COLOR, PRIVATE: [CONF, CACHE] };
 })();

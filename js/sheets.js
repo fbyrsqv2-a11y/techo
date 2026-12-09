@@ -172,7 +172,7 @@ T.sheets = (function () {
       row('日時', when) +
       (e.where ? row('場所', `<span class="v wr">${esc(e.where)}</span>`) : '') +
       (e.note ? row('メモ', `<span class="v wr">${esc(e.note)}</span>`) : '') +
-      row('カレンダー', `<span class="jp v"><span class="cd" style="background:${c}"></span>${esc(e.calName)}</span>`) + '</div>' +
+      row('カレンダー', `<span class="jp v"><span class="cd" style="background:${c}"></span>${esc(e.calName)}${T.google.info().accts.length > 1 && e.acct ? `<span class="mono acl">${esc(e.acct)}</span>` : ''}</span>`) + '</div>' +
       `<p class="note-txt">Google の予定です。変えるときは Googleカレンダーで(手帳からの書き込みは次の段階で作ります)。</p>` +
       `<div class="sh-ft"><a class="btn" href="${url}" target="_blank" rel="noopener"><span class="jp jpc">Googleカレンダーで開く ↗</span></a><button class="btn solid" data-act="sh-close"><span class="jp jpc">閉じる</span></button></div>`,
       { side: side || 'L', label: '予定(Google)' });
@@ -219,43 +219,56 @@ T.sheets = (function () {
   }
 
   /* ---------- 設定 ---------- */
-  // 設定の中の「Googleカレンダー」の段。g = { url: 書きかけの URL, msg: つなげなかった理由, busy, armed }
+  // 設定の中の「Googleカレンダー」の段。g = { url: 書きかけの URL, msg: つなげなかった理由, busy, adding: 足す手順を出している, armed: やめるを1回押したアカウント }
   const CODE_URL = 'https://github.com/fbyrsqv2-a11y/techo/blob/main/google/Code.gs';
   const stamp = ms => { const d = new Date(ms); return `${T.pad(d.getMonth() + 1)}/${T.pad(d.getDate())} ${T.pad(d.getHours())}:${T.pad(d.getMinutes())}`; };
+  function googleSteps(g, first) {
+    return `<div class="steps"><div class="sh2 jp">${first ? 'つなぎ方' : '別のアカウントのつなぎ方'}(パソコンで10分ほど)</div><ol>` +
+      `<li>パソコンのブラウザで、${first ? '' : '<b>つなぎたいアカウントに切り替えて</b>'} <b class="mono">script.google.com</b> を開き、「新しいプロジェクト」</li>` +
+      `<li>中のコードを消して手帳のコードを貼り、保存<a class="lnk" href="${CODE_URL}" target="_blank" rel="noopener">コードを開く ↗</a></li>` +
+      `<li>「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」<br>実行するユーザー「自分」、アクセスできるユーザー「全員」</li>` +
+      `<li>許可の画面で「詳細」→「…に移動」→「許可」</li>` +
+      `<li>出てきた「ウェブアプリ」の URL を、この iPhone に送る(メールなど)</li></ol></div>` +
+      `<div class="f"><span class="k jp">URL</span><input type="url" name="gurl" value="${esc(g.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></div>` +
+      (g.msg ? `<p class="note-txt warn-txt">${esc(g.msg)}</p>` : '') +
+      (first ? `<button class="btn wide solid" data-act="sh-g-connect"${g.busy ? ' disabled' : ''}><span class="jp jpc">${g.busy ? 'つないでいます…' : 'つなぐ'}</span></button>`
+        : `<div class="row2"><button class="btn" data-act="sh-g-add-off"${g.busy ? ' disabled' : ''}><span class="jp jpc">やめる</span></button><button class="btn solid" data-act="sh-g-connect"${g.busy ? ' disabled' : ''}><span class="jp jpc">${g.busy ? 'つないでいます…' : 'つなぐ'}</span></button></div>`);
+  }
   function googleHtml(g) {
     const G = T.google, i = G.info();
     const head = s => `<div class="gh"><span class="k2 jp">Googleカレンダー</span>${s}</div>`;
     if (!G.on()) {
       return `<div class="set">${head('<span class="gs jp">未接続</span>')}` +
-        `<p class="note-txt">Google の予定を、手帳に印刷した文字のように表示します。いまは見るだけです(手帳から Google への書き込みは次の段階で作ります)。</p>` +
-        `<div class="steps"><div class="sh2 jp">つなぎ方(パソコンで10分ほど)</div><ol>` +
-        `<li>パソコンで <b class="mono">script.google.com</b> を開き、「新しいプロジェクト」</li>` +
-        `<li>中のコードを消して手帳のコードを貼り、保存<a class="lnk" href="${CODE_URL}" target="_blank" rel="noopener">コードを開く ↗</a></li>` +
-        `<li>「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」<br>実行するユーザー「自分」、アクセスできるユーザー「全員」</li>` +
-        `<li>許可の画面で「詳細」→「…に移動」→「許可」</li>` +
-        `<li>出てきた「ウェブアプリ」の URL を、この iPhone に送る(メールなど)</li></ol></div>` +
-        `<div class="f"><span class="k jp">URL</span><input type="url" name="gurl" value="${esc(g.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></div>` +
-        (g.msg ? `<p class="note-txt warn-txt">${esc(g.msg)}</p>` : '') +
-        `<button class="btn wide solid" data-act="sh-g-connect"${g.busy ? ' disabled' : ''}><span class="jp jpc">${g.busy ? 'つないでいます…' : 'つなぐ'}</span></button></div>`;
+        `<p class="note-txt">Google の予定を、手帳に印刷した文字のように表示します。いまは見るだけです(手帳から Google への書き込みは次の段階で作ります)。アカウントはいくつでもつなげます。</p>` +
+        googleSteps(g, true) + `</div>`;
     }
-    const err = i.status === 'err', busy = i.status === 'busy';
-    const cals = i.cals.map(c => {
-      const why = c.err ? '読めませんでした' : c.holiday && !c.on ? '手帳の祝日と重なるので外しています' : '';
-      const dot = T.views.col(c) || '#616161';
-      return `<div class="cal"><button class="chk${c.on ? ' on' : ''}" data-act="sh-g-cal" data-id="${esc(c.id)}" aria-pressed="${c.on}"><span class="box"></span><span class="jp"><span class="cd" style="background:${dot}"></span>${esc(c.name)}</span></button>${why ? `<span class="why jp">${why}</span>` : ''}</div>`;
-    }).join('');
-    return `<div class="set">${head(err ? '<span class="gs err jp">! 読み込めませんでした</span>' : busy ? '<span class="gs jp">読み込み中…</span>' : '<span class="gs on jp">つながっています</span>')}` +
-      (err ? `<p class="note-txt warn-txt">${esc(i.error)}${i.at ? `前に読み込んだ予定(${stamp(i.at)})を表示しています。` : ''}</p>` : '') +
-      `<div class="gr"><p class="note-txt">最後に読み込んだ時刻 <span class="mono">${i.at ? stamp(i.at) : '—'}</span></p><button class="btn sm" data-act="sh-g-sync"${busy ? ' disabled' : ''}><span class="jp jpc">${err ? 'もう一度読み込む' : '今すぐ読み込む'}</span></button></div>` +
-      (cals ? `<div class="sh2 jp">表示するカレンダー</div>${cals}` : '') +
-      (g.armed ? `<p class="note-txt">もう一度つなぐときは、Apps Script の画面で「reset」を実行してから、URL を貼ってください。</p>` : '') +
-      `<button class="btn wide ${g.armed ? 'warn' : 'quiet'}" data-act="sh-g-off"><span class="jp jpc">${g.armed ? 'もう一度押すと、つなぐのをやめます' : 'つなぐのをやめる'}</span></button></div>`;
+    const busy = i.status === 'busy', n = i.accts.length;
+    const acc = a => {
+      const err = a.status === 'err';
+      const cals = a.cals.map(c => {
+        const why = c.err ? '読めませんでした' : c.holiday && !c.on ? '手帳の祝日と重なるので外しています' : '';
+        const dot = T.views.col(c) || '#616161';
+        return `<div class="cal"><button class="chk${c.on ? ' on' : ''}" data-act="sh-g-cal" data-acct="${esc(a.id)}" data-id="${esc(c.id)}" aria-pressed="${c.on}"><span class="box"></span><span class="jp"><span class="cd" style="background:${dot}"></span>${esc(c.name)}</span></button>${why ? `<span class="why jp">${why}</span>` : ''}</div>`;
+      }).join('');
+      const armed = g.armed === a.id;
+      return `<div class="acc"><div class="ah"><span class="mono">${esc(a.label)}</span>` +
+        (err ? '<span class="gs err jp">! 読み込めませんでした</span>' : '<span class="gs on jp">つながっています</span>') +
+        `<button class="x2 jp${armed ? ' warn' : ''}" data-act="sh-g-off" data-acct="${esc(a.id)}">${armed ? 'もう一度押すと、やめます' : 'やめる'}</button></div>` +
+        (err ? `<p class="note-txt warn-txt">${esc(a.error)}${i.at ? '前に読み込んだ予定を表示しています。' : ''}</p>` : '') +
+        (armed ? `<p class="note-txt">もう一度つなぐときは、Apps Script の画面で「reset」を実行してから、URL を貼ってください。</p>` : '') +
+        cals + `</div>`;
+    };
+    return `<div class="set">${head(`<span class="gs on jp">${n}つのアカウント</span>`)}` +
+      `<div class="gr"><p class="note-txt">最後に読み込んだ時刻 <span class="mono">${i.at ? stamp(i.at) : '—'}</span></p><button class="btn sm" data-act="sh-g-sync"${busy ? ' disabled' : ''}><span class="jp jpc">${busy ? '読み込み中…' : i.status === 'err' ? 'もう一度読み込む' : '今すぐ読み込む'}</span></button></div>` +
+      i.accts.map(acc).join('') +
+      (g.adding ? `<div class="acc">${googleSteps(g, false)}</div>` : `<button class="btn wide" data-act="sh-g-add"><span class="jp jpc">＋ 別のアカウントを追加</span></button>`) +
+      `</div>`;
   }
 
   function settings() {
     const st = T.data.settings;
     let armed = false, el, pending = null;
-    const g = { url: '', msg: '', busy: false, armed: false };
+    const g = { url: '', msg: '', busy: false, adding: false, armed: '' };
     const html = () => hd('SETTINGS', '設定') + googleHtml(g) +
       `<div class="set">${chk('sh-finger', st.fingerDraw, 'メモのページで指でも書く')}<p class="note-txt">Apple Pencil を使うときはオフがおすすめです(指はページめくりなどの操作だけになります)。</p></div>` +
       `<div class="set">${chk('sh-cover', T.app.coverOn(), '開いたときに表紙を出す')}</div>` +
@@ -280,21 +293,29 @@ T.sheets = (function () {
       try {
         const ok = await T.google.connect(g.url);
         g.url = '';
+        g.adding = false;
+        requestAnimationFrame(() => { const l = el.querySelectorAll('.acc'); if (l.length) l[l.length - 1].scrollIntoView({ block: 'nearest' }); }); // つないだアカウントを見せる
         T.toast(ok ? 'つながりました。予定を読み込みました' : 'つながりました。予定はまだ読み込めていません(あとでもう一度)', 3500);
       } catch (e) { g.msg = typeof e === 'string' ? e : 'つなげませんでした。'; }
       g.busy = false;
       if (cur && cur.el === el) redraw();
     };
     const onAct = async (a, btn) => {
-      if (a !== 'sh-g-off') g.armed = false;
+      if (a !== 'sh-g-off') g.armed = '';
       if (a === 'sh-g-connect') connect();
       else if (a === 'sh-g-sync') T.google.sync();
-      else if (a === 'sh-g-cal') { const c = T.google.info().cals.find(x => x.id === btn.dataset.id); if (c) T.google.setCal(c.id, !c.on); }
-      else if (a === 'sh-g-off') {
-        if (!g.armed) { g.armed = true; redraw(); return; }
-        g.armed = false;
-        T.google.disconnect();
-        T.toast('Googleカレンダーとつなぐのをやめました');
+      else if (a === 'sh-g-add') { g.adding = true; g.msg = ''; redraw(); const u = el.querySelector('[name=gurl]'); if (u) u.scrollIntoView({ block: 'nearest' }); }
+      else if (a === 'sh-g-add-off') { g.adding = false; g.msg = ''; g.url = ''; el.innerHTML = html(); }
+      else if (a === 'sh-g-cal') {
+        const ac = T.google.info().accts.find(x => x.id === btn.dataset.acct), c = ac && ac.cals.find(x => x.id === btn.dataset.id);
+        if (c) T.google.setCal(ac.id, c.id, !c.on);
+      } else if (a === 'sh-g-off') {
+        const id = btn.dataset.acct;
+        if (g.armed !== id) { g.armed = id; redraw(); return; }
+        g.armed = '';
+        const ac = T.google.info().accts.find(x => x.id === id);
+        T.google.disconnect(id);
+        T.toast((ac ? ac.label + ' と' : '') + 'つなぐのをやめました');
       } else if (a === 'sh-finger') { st.fingerDraw = !st.fingerDraw; T.data.saveSettings(); redraw(); }
       else if (a === 'sh-cover') { T.app.setCover(!T.app.coverOn()); redraw(); }
       else if (a === 'sh-sample-off') {
