@@ -4,8 +4,8 @@
   const esc = T.esc, pad = T.pad;
   const TABS = [['month', '月', 'MONTH'], ['week', '週', 'WEEK'], ['day', '日', 'DAY'], ['todo', 'ToDo', ''], ['year', '年', 'YEAR']];
   const LEG = {
-    std: '○ 予定(Google)　・ やること　× 済み　― メモ',
-    month: '○ 予定(Google)　<span class="lgbar"></span> 終日の予定　・ やること　× 済み',
+    std: '<i class="gd"></i> 予定(Google)　・ やること　× 済み　― メモ',
+    month: '<i class="gd"></i> 予定(Google)　<span class="lgbar"></span> 終日の予定　・ やること　× 済み',
     todo: '・ やること(タップで ×)　! 大事　― メモ'
   };
 
@@ -41,7 +41,8 @@
   const itemLine = it => `<p class="it${cls(it)}">${sgEl(it)}<span class="tw" data-act="edit" data-id="${it.id}">${body(it)}</span></p>`;
   // Google の予定は、Googleカレンダーで決めてある色(予定の色 → なければカレンダーの色)を ○ などに付ける
   const col = e => (/^#[0-9a-f]{6}$/i.test(e.color || '') ? e.color : '');
-  const mark = e => { const c = col(e); return c ? `<span class="sg gc" style="color:${c}">○</span>` : '<span class="sg">○</span>'; };
+  const dot = c => `<i class="gd" style="background:${c}"></i>`; // 色の付いた予定は、塗った丸(枠だけより色がわかりやすい)
+  const mark = e => { const c = col(e); return c ? `<span class="sg gc">${dot(c)}</span>` : '<span class="sg">○</span>'; };
   const evLine = e => `<p class="it" data-act="ev" data-id="${esc(e.id)}">${mark(e)}<span class="mono tm">${e.allDay ? 'ALL DAY' : e.start}</span><span class="tw"><span class="tx">${esc(e.title)}</span></span></p>`;
 
   // 画面の右端の道具箱(ペン・色・消しゴム・元に戻す・写真)。どの画面でも、指で拡大しても同じ所に出る
@@ -114,7 +115,7 @@
       const c = col(e);
       h += e.allDay
         ? `<span class="ca"${c ? ` style="box-shadow:inset 3px 0 0 ${c}"` : ''}>${esc(e.title)}</span>`
-        : `<span class="ce">${c ? `<span class="cs cc" style="color:${c}">○</span>` : '<span class="cs">○</span>'}${esc(e.title)}</span>`;
+        : `<span class="ce">${c ? `<span class="cs cc" style="background:${c}"></span>` : '<span class="cs">○</span>'}${esc(e.title)}</span>`;
     }
     for (const it of T.data.itemsOn(d)) {
       const k = cls(it), mark = it.kind === 'task' && it.important && !it.done ? '! ' : '';
@@ -185,7 +186,7 @@
         const hgt = bot - top, two = hgt >= 46;
         const time = two && e.endTime ? `${e.start} — ${e.endTime}` : e.start;
         const c = T.views.col(e), pos = `top:${P(top)};height:${P(hgt)};left:calc(10.8% + 89.2% * ${col} / ${cols});width:calc(89.2% / ${cols} - ${cols > 1 ? 3 : 0}px)${c ? ';border-left-color:' + c : ''}`;
-        return `<div class="eb${two ? '' : ' one'}" data-act="ev" data-id="${esc(e.id)}" style="${pos}"><span class="mono">${c ? `<span class="gc" style="color:${c}">○</span>` : '○'} ${time}</span><span class="jp t">${esc(e.title)}</span>${!two && e.note && cols === 1 ? `<span class="jp jpr nt">${esc(e.note)}</span>` : ''}</div>`;
+        return `<div class="eb${two ? '' : ' one'}" data-act="ev" data-id="${esc(e.id)}" style="${pos}"><span class="mono">${c ? `<span class="gc">${dot(c)}</span>` : '○'} ${time}</span><span class="jp t">${esc(e.title)}</span>${!two && e.note && cols === 1 ? `<span class="jp jpr nt">${esc(e.note)}</span>` : ''}</div>`;
       }).join('');
       const items = T.data.itemsOn(d).map(itemLine).join('');
       return top(c) +

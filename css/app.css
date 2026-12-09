@@ -472,7 +472,8 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 /* ---------- Googleカレンダー ---------- */
 /* 予定のしるしは Googleカレンダーで決めてある色。月の小さな ○ は字ではなく線の丸にする(.ce が横に 0.88 縮むので幅を広めに) */
 .gc { font-weight: 700; }
-.cs.cc { font-size: 0; display: inline-block; width: 7.6px; height: 6.7px; box-sizing: border-box; border: 1.7px solid currentColor; border-radius: 50%; margin-right: 2px; vertical-align: middle; position: relative; top: -1px; }
+.gd { display: inline-block; width: .62em; height: .62em; border-radius: 50%; background: currentColor; vertical-align: .02em; } /* 予定の色の丸(塗り) */
+.cs.cc { font-size: 0; display: inline-block; width: 7.6px; height: 6.7px; border-radius: 50%; /* 塗った丸(横は .jp で縮むので少し広く) */ margin-right: 2px; vertical-align: middle; position: relative; top: -1px; }
 /* 道具の GOOGLE の状態 */
 .gl .jp.ok { color: var(--ink); font-weight: 600; }
 .gl .jp.err { color: var(--red); font-weight: 700; }
