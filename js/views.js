@@ -52,9 +52,9 @@
     return `${b('pen', T.icon[c.type === 'pen' ? 'tpen' : c.type], T.ink.TYPES[c.type])}<button class="tool cl" data-act="pcolorOpen" aria-label="ペンの色"><span class="swc" style="background:${c.color}"></span></button>${b('eraser', T.icon.eraser, '消しゴム')}<button class="tool" data-act="undo" aria-label="元に戻す">${T.icon.undo}</button><button class="tool" data-act="photo" aria-label="写真を貼る">${T.icon.photo}</button>`;
   }
   // 右ページ(メモ)の上: Google と「＋ 予定」「＋ ページ」
+  const gbtn = cls => { const g = T.google.label(); return `<button class="gl${cls}" data-act="settings" aria-label="${g.aria}"><span class="mono">GOOGLE</span><span class="jp ${g.cls}">${g.txt}</span></button>`; };
   function toolbar(kind) {
-    const g = T.google.label();
-    const gl = `<button class="gl push" data-act="settings" aria-label="${g.aria}"><span class="mono">GOOGLE</span><span class="jp ${g.cls}">${g.txt}</span></button>`;
+    const gl = gbtn(' push');
     const add = kind === 'page'
       ? `<button class="btn" data-act="memoAdd"><span class="jp jpc">＋ ページ</span></button>`
       : `<button class="btn" data-act="addEvent"><span class="jp jpc">＋ 予定</span></button>`;
@@ -115,7 +115,7 @@
       const c = col(e);
       h += e.allDay
         ? `<span class="ca"${c ? ` style="box-shadow:inset 3px 0 0 ${c}"` : ''}>${esc(e.title)}</span>`
-        : `<span class="ce">${c ? `<span class="cs cc" style="background:${c}"></span>` : '<span class="cs">○</span>'}${esc(e.title)}</span>`;
+        : `<span class="ce">${c ? `<span class="cs cc" style="background:${c}"></span>` : '<span class="cs">○</span>'}<span class="mono ct">${e.start}</span>${esc(e.title)}</span>`;
     }
     for (const it of T.data.itemsOn(d)) {
       const k = cls(it), mark = it.kind === 'task' && it.important && !it.done ? '! ' : '';
@@ -123,8 +123,10 @@
     }
     return `<div class="mc${d.slice(0, 7) !== m ? ' mo' : ''}" data-act="day" data-d="${d}"><span class="mn${red ? ' red' : ''}">${num}${hol ? `<span class="hn">${hol}</span>` : ''}</span>${h}<span class="cm mono" hidden></span></div>`;
   }
+  // 月は見開き全体(閉じた画面も1ページ)がカレンダー。メモのページはない(週・日だけ)
   const month = {
-    keys() { return monthWeeks().map(w => 'mr:' + w).concat('nm:' + T.state.date.slice(0, 7)); },
+    full: true,
+    keys() { return monthWeeks().map(w => 'mr:' + w); },
     left(c) {
       const ms = T.monthStart(T.state.date), A = T.parse(ms), m = ms.slice(0, 7), ws = monthWeeks();
       const wd = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x, i) => `<span${i === 0 ? ' class="red"' : ''}>${x}</span>`).join('');
@@ -133,14 +135,11 @@
         for (let i = 0; i < 7; i++) h += monthCell(T.addDays(w, i), m, c);
         return `<div class="mr" data-ink="mr:${w}">${h}</div>`;
       }).join('');
-      return top(c) +
-        `<div class="hd"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub">${T.MON[A.getMonth()]} ${A.getFullYear()}<br>MONTH</div>${arrows('月')}</div>` +
+      const add = `<button class="btn sm" data-act="addEvent"><span class="jp jpc">＋ 予定</span></button>`;
+      return `<div class="hd"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub">${T.MON[A.getMonth()]} ${A.getFullYear()}<br>MONTH</div>${arrows('月', (c.single ? '' : gbtn(' mg-g')) + add)}</div>` +
         `<div class="wd">${wd}</div><div class="mg" style="grid-template-rows:repeat(${ws.length},minmax(0,1fr))">${rows}</div>`;
     },
-    right(c) {
-      const A = T.parse(T.monthStart(T.state.date));
-      return notes(c, { key: 'nm:' + T.state.date.slice(0, 7), label: `${A.getMonth() + 1}月のメモ`, sub: `${T.MON[A.getMonth()]} ${A.getFullYear()}`, legend: LEG.month });
-    }
+    right() { return ''; }
   };
 
   /* ---------- 日 ---------- */

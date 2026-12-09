@@ -14,7 +14,7 @@
     suppressClick(ms = 350) { suppressUntil = performance.now() + ms; },
     penTick(first) { lastPen = performance.now(); if (first) noticePen(); },
     penActive() { return performance.now() - lastPen < 700; },
-    page() { return S.mode === 'single' && S.side === 'L' ? pgL : pgR; },
+    page() { return full() || (S.mode === 'single' && S.side === 'L') ? pgL : pgR; },
     zoom() { return Z.k; },
     zoomAt() { return { ...Z }; },
     fingerDraws() { return !!T.data.settings.fingerDraw; },
@@ -139,9 +139,11 @@
     return ((w >= 760 && w > h) || w >= 1000) ? 'spread' : 'single';
   };
 
+  const full = () => !!T.views[S.view].full; // 見開き全体で1ページ(月)
   async function render() {
     const my = ++tok;
     const V = T.views[S.view];
+    if (V.full) S.side = 'L';
     S.memo = Math.max(0, Math.min(S.memo, T.data.memos.length - 1));
     const keys = V.keys();
     await Promise.all(keys.map(k => T.store.get('ink:' + k, [])).concat(T.pics.preload(keys)));
@@ -152,13 +154,13 @@
     shownDay = c.today;
     if (S.view === 'month' || S.view === 'week' || S.view === 'day') S.cal = S.view;
     closePop();
-    app.className = `${S.mode} side-${S.side} v-${S.view}`;
+    app.className = `${S.mode} side-${S.side} v-${S.view}${V.full ? ' full' : ''}`;
     dock.innerHTML = T.views.dock();
     bodyL.innerHTML = V.left(c);
     bodyR.innerHTML = V.right(c);
     T.pics.render(bodyL);
     T.pics.render(bodyR);
-    below.innerHTML = c.single ? belowHtml() : '';
+    below.innerHTML = c.single && !V.full ? belowHtml() : '';
     ttabs.innerHTML = T.views.topTabs(S.view); // 開いた画面も閉じた画面も、上のつめ
     idx.innerHTML = T.views.index(c);
     relayout();
@@ -214,7 +216,7 @@
   }
 
   function flip(side) {
-    if (S.mode !== 'single' || side === S.side) return;
+    if (S.mode !== 'single' || side === S.side || full()) return;
     S.side = side;
     closePop();
     if (Z.k > 1) { setZoom(1, 0, 0); relayout(); }
@@ -521,6 +523,7 @@
      閉じた画面: 左のページ → 右のページ → 次の左のページ … と続けてめくる
      めくる前と後のページを写しとって(手書きのキャンバスも)、その写しを動かす。手を離したとき 3 割より手前なら戻す */
   function target(dir) {
+    if (full()) return { date: stepped(dir), side: 'L' };
     const single = S.mode === 'single';
     if (single && dir > 0 && S.side === 'L') return { side: 'R' };
     if (single && dir < 0 && S.side === 'R') return { side: 'L' };
@@ -542,7 +545,7 @@
     if (tn || Z.k > 1) return null;
     const to = target(dir);
     if (!to) return null;
-    const single = S.mode === 'single', from = { view: S.view, date: S.date, side: S.side, memo: S.memo };
+    const single = S.mode === 'single' || full(), from = { view: S.view, date: S.date, side: S.side, memo: S.memo }; // 1ページずつめくる
     closePop();
     const vr = vp.getBoundingClientRect();
     const box = el => { const r = el.getBoundingClientRect(); return [r.left - vr.left, r.top - vr.top, r.width, r.height]; };
@@ -644,7 +647,7 @@
           sw.dir = dx < 0 ? 1 : -1;
           try { vp.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ }
           sw.turn = turnBegin(sw.dir, sw.tg);
-          sw.w = (S.mode === 'single' ? vp.clientWidth : pgR.offsetWidth * 1.3);
+          sw.w = (S.mode === 'single' ? vp.clientWidth : full() ? pgL.offsetWidth * 0.65 : pgR.offsetWidth * 1.3);
         } else if (Math.abs(dy) > 14) { sw = null; return; } else return;
       }
       const p = Math.max(0, Math.min(1, -dx * sw.dir / sw.w));

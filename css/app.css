@@ -197,6 +197,21 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .ch.ink { width: auto; transform: none; }
 .cm { position: absolute; right: 2px; bottom: 1px; font-size: 11.5px; line-height: 1.2; color: var(--g1); background: var(--paper); padding-left: 3px; }
 
+/* 見開きの月: 2ページ分の1枚。マスが広いので、予定は時刻つきで字を大きく */
+.full .pg.R, .full .fold { display: none; }
+.spread.full .L .pb { padding-right: 30px; }
+.single.full .track { width: 100%; }
+.single.full .pg { width: 100%; }
+.single.full .below { display: none; }
+.ct { display: none; margin-right: 3px; }
+.spread.full .ct { display: inline; font-size: 11.5px; color: var(--g1); }
+.spread.full .ce, .spread.full .ca, .spread.full .ch { font-size: 12.5px; line-height: 1.45; }
+.spread.full .mc { padding: 5px 4px 3px 6px; gap: 3px; }
+.spread.full .cs.cc { width: 8.6px; height: 7.6px; }
+.spread.full .cs { font-size: 7.5px; }
+.spread.full .hn { font-size: 10.5px; }
+.gl.mg-g { margin-right: 14px; }
+
 /* ---------- 日 ---------- */
 .ad { height: 26px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule); overflow: hidden; white-space: nowrap; }
 .adl { width: 44px; font-size: 12px; color: var(--g1); flex-shrink: 0; }
