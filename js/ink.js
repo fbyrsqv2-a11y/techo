@@ -6,9 +6,27 @@
 'use strict';
 T.ink = (function () {
   const COLORS = { black: '#1E1E1E', red: '#C23B26' };
-  // 太さ: ペンは線の太さ(基準幅 408 のとき)、消しゴムは当たりの半径(画面の長さ)。s 細・小 / m 中 / l 太・大
-  const SIZES = { pen: { s: 1, m: 1.7, l: 3.2 }, eraser: { s: 5, m: 9, l: 16 } };
-  const size = kind => { const st = T.data.settings || {}; return SIZES[kind][st[kind + 'Size']] || SIZES[kind].m; };
+  // 色の見本(13色)。最後の明るい黄はマーカー向け
+  const PALETTE = ['#1E1E1E', '#8A857B', '#C23B26', '#E8743B', '#F2C14E', '#8DB33A', '#2E8B57', '#3A9AD9', '#2F5DA8', '#7B5EA7', '#E07A9B', '#8B5A3C', '#F7E463'];
+  // ペンの種類: pen ペン / marker マーカー(色塗り・線引き。字の下に入る) / pencil 色鉛筆(ざらっとした線)
+  const TYPES = { pen: 'ペン', marker: 'マーカー', pencil: '色鉛筆' };
+  const TAG = { marker: 'm', pencil: 'c' }; // 線に残す印(ペンは印なし = 前の版と同じ形)
+  // 太さ: ペンの種類ごとの線の太さ(基準幅 408 のとき)、消しゴムは当たりの半径(画面の長さ)。s 細・小 / m 中 / l 太・大
+  const SIZES = { pen: { s: 1, m: 1.7, l: 3.2 }, marker: { s: 6, m: 10, l: 16 }, pencil: { s: 1.6, m: 2.8, l: 5 }, eraser: { s: 5, m: 9, l: 16 } };
+  const OPACITY = { marker: 40, pencil: 70 }; // はじめの不透明度(%)
+  // いまのペンの設定(なければ、はじめの値を入れる)
+  function conf() {
+    const st = T.data.settings || {};
+    if (!st.pen) st.pen = { type: 'pen', color: '#1E1E1E', size: { pen: st.penSize || 'm', marker: 'l', pencil: 'm' }, op: Object.assign({}, OPACITY), recent: [] };
+    if (!st.eraseMode) st.eraseMode = 'part';
+    return st.pen;
+  }
+  const size = kind => {
+    const st = T.data.settings || {};
+    if (kind === 'eraser') return SIZES.eraser[st.eraserSize] || SIZES.eraser.m;
+    const c = conf(), k = kind === 'pen' ? c.type : kind;
+    return SIZES[k][c.size[k]] || SIZES[k].m;
+  };
   const W0 = 408;
   const MAX_PX = 8e6; // キャンバス1枚の画素数の上限(iPhone のメモリ対策)
   const CONTROLS = 'button, input, select, textarea, a, label';
@@ -23,18 +41,63 @@ T.ink = (function () {
   }
   const stylus = e => [...e.changedTouches].some(t => t.touchType === 'stylus');
 
-  // 線を引く(点の真ん中を通る2次曲線でなめらかに)
-  function strokeOn(c, st) {
-    const p = st.p, n = p.length;
-    c.strokeStyle = c.fillStyle = st.c;
-    c.lineWidth = st.w;
-    if (n <= 2) { c.beginPath(); c.arc(p[0], p[1], st.w * 0.6, 0, Math.PI * 2); c.fill(); return; }
+  // 線の通り道(点の真ん中を通る2次曲線でなめらかに)
+  function path(c, p) {
+    const n = p.length;
     c.beginPath();
     c.moveTo(p[0], p[1]);
     c.lineTo((p[0] + p[2]) / 2, (p[1] + p[3]) / 2);
     for (let i = 2; i < n - 2; i += 2) c.quadraticCurveTo(p[i], p[i + 1], (p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2);
     c.lineTo(p[n - 2], p[n - 1]);
-    c.stroke();
+  }
+  // 色鉛筆の紙のざらつき(色ごとに作って使いまわす)。点の集まりの模様で線を塗る
+  const grains = new WeakMap();
+  function grain(c, color) {
+    let m = grains.get(c);
+    if (!m) { m = new Map(); grains.set(c, m); }
+    let pat = m.get(color);
+    if (!pat) {
+      const g = document.createElement('canvas'), N = 64;
+      g.width = g.height = N;
+      const x = g.getContext('2d'), img = x.createImageData(N, N);
+      const r = parseInt(color.slice(1, 3), 16), gg = parseInt(color.slice(3, 5), 16), b = parseInt(color.slice(5, 7), 16);
+      let seed = 12345;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < N * N; i++) {
+        const v = rnd();
+        img.data[i * 4] = r; img.data[i * 4 + 1] = gg; img.data[i * 4 + 2] = b;
+        img.data[i * 4 + 3] = v < 0.32 ? 0 : Math.round(90 + rnd() * 165);
+      }
+      x.putImageData(img, 0, 0);
+      pat = c.createPattern(g, 'repeat');
+      m.set(color, pat);
+    }
+    return pat;
+  }
+  // 1本の線を描く。s: いまの拡大率(色鉛筆のざらつきを、画面の上で同じ細かさにする)
+  function strokeOn(c, st, s = 1) {
+    const p = st.p, n = p.length, t = st.t;
+    c.save();
+    if (t) c.globalAlpha = st.o === undefined ? 1 : st.o;
+    if (t === 'c') {
+      const pat = grain(c, st.c);
+      if (pat.setTransform) pat.setTransform(new DOMMatrix().scale(1 / s));
+      c.strokeStyle = c.fillStyle = pat;
+    } else c.strokeStyle = c.fillStyle = st.c;
+    c.lineWidth = st.w;
+    c.lineCap = t === 'm' ? 'butt' : 'round';
+    c.lineJoin = 'round';
+    if (n <= 2) {
+      c.beginPath();
+      if (t === 'm') c.rect(p[0] - st.w / 4, p[1] - st.w / 2, st.w / 2, st.w); else c.arc(p[0], p[1], st.w * 0.6, 0, Math.PI * 2);
+      c.fill();
+    } else { path(c, p); c.stroke(); }
+    c.restore();
+  }
+  // 1つの場所の線を描く。マーカーは字や線の下に入れる(先に描く)
+  function drawAll(c, arr, s) {
+    for (const st of arr) if (st.t === 'm') strokeOn(c, st, s);
+    for (const st of arr) if (st.t !== 'm') strokeOn(c, st, s);
   }
 
   const bbCache = new WeakMap();
@@ -51,6 +114,7 @@ T.ink = (function () {
     return b;
   }
   function near(st, x, y, r) {
+    r += (st.w || 0) / 2; // 線の太さの分も当たる
     const b = bbox(st), p = st.p;
     if (x < b[0] - r || x > b[2] + r || y < b[1] - r || y > b[3] + r) return false;
     if (p.length <= 2) return Math.hypot(p[0] - x, p[1] - y) <= r;
@@ -63,6 +127,26 @@ T.ink = (function () {
     return false;
   }
 
+  // 部分消し: 丸(x, y, 半径 r)に触れた所だけ線から取りのぞき、残りを別々の線にする。触れていなければ null
+  function cut(st, x, y, r) {
+    if (!near(st, x, y, r)) return null;
+    const R = r + (st.w || 0) / 2, p = st.p, step = Math.max(0.5, Math.min(2, R / 3));
+    // 点の間を細かく埋める(丸が点と点の間を通っても切れるように)
+    const q = [p[0], p[1]];
+    for (let i = 2; i < p.length; i += 2) {
+      const ax = p[i - 2], ay = p[i - 1], bx = p[i], by = p[i + 1], L = Math.hypot(bx - ax, by - ay), m = Math.ceil(L / step);
+      for (let j = 1; j <= m; j++) q.push(Math.round((ax + (bx - ax) * j / m) * 10) / 10, Math.round((ay + (by - ay) * j / m) * 10) / 10);
+    }
+    const out = [];
+    let run = [];
+    const flush = () => { if (run.length >= 4) out.push(Object.assign({}, st, { p: run })); run = []; }; // 点1つだけの切れはしは残さない
+    for (let i = 0; i < q.length; i += 2) {
+      if (Math.hypot(q[i] - x, q[i + 1] - y) <= R) flush(); else run.push(q[i], q[i + 1]);
+    }
+    flush();
+    return out;
+  }
+
   class Layer {
     constructor(page, opt = {}) {
       this.page = page;
@@ -72,6 +156,17 @@ T.ink = (function () {
       this.cv.setAttribute('aria-hidden', 'true');
       page.appendChild(this.cv);
       this.ctx = this.cv.getContext('2d');
+      // 書いている途中のマーカー・色鉛筆を描く(線全体を描きなおすので、重なりが濃くならない)
+      this.lv = document.createElement('canvas');
+      this.lv.className = 'ink live';
+      this.lv.setAttribute('aria-hidden', 'true');
+      page.appendChild(this.lv);
+      this.lctx = this.lv.getContext('2d');
+      // 消している間の、消える範囲の丸
+      this.ec = document.createElement('div');
+      this.ec.className = 'erc';
+      this.ec.hidden = true;
+      page.appendChild(this.ec);
       this.regions = [];
       this.a = null;
       this.h = {
@@ -99,6 +194,8 @@ T.ink = (function () {
       this.page.removeEventListener('touchmove', this.h.tm);
       this.ro.disconnect();
       this.cv.remove();
+      this.lv.remove();
+      this.ec.remove();
       layers.delete(this);
     }
 
@@ -111,8 +208,7 @@ T.ink = (function () {
       const W = Math.max(1, Math.ceil(r.width)), H = Math.max(1, Math.ceil(r.height));
       const k = pixelRatio(W, H), cw = Math.round(W * k), ch = Math.round(H * k);
       if (this.cv.width !== cw || this.cv.height !== ch) {
-        this.cv.width = cw; this.cv.height = ch;
-        this.cv.style.width = W + 'px'; this.cv.style.height = H + 'px';
+        for (const v of [this.cv, this.lv]) { v.width = cw; v.height = ch; v.style.width = W + 'px'; v.style.height = H + 'px'; }
       }
       this.dpr = cw / W;
       this.regions = [...this.page.querySelectorAll('[data-ink]')].map(el => {
@@ -131,7 +227,7 @@ T.ink = (function () {
         const arr = T.store.peek('ink:' + g.key);
         if (!arr || !arr.length || !g.s) continue;
         c.setTransform(this.dpr * g.s, 0, 0, this.dpr * g.s, this.dpr * g.x, this.dpr * g.y);
-        for (const st of arr) strokeOn(c, st);
+        drawAll(c, arr, g.s);
       }
       c.setTransform(1, 0, 0, 1, 0, 0);
     }
@@ -154,7 +250,7 @@ T.ink = (function () {
       this.r = this.page.getBoundingClientRect();
       const x = e.clientX - this.r.left, y = e.clientY - this.r.top;
       const g = this.hit(x, y);
-      if (!g || e.target.closest(CONTROLS)) return; // ボタンの上(太さの窓など)では書かない
+      if (!g || e.target.closest(CONTROLS) || e.target.closest('[data-nodraw]')) return; // ボタン・ペンの窓の上では書かない
       let draw = false;
       if (pen) draw = true;
       else if (g.free === 'always') draw = true;
@@ -163,14 +259,20 @@ T.ink = (function () {
       e.preventDefault();
       e.stopPropagation();
       try { this.page.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ }
-      const tool = this.opt.pen || T.state.tool;
+      const tool = this.opt.pen ? 'pen' : T.state.tool;
       if (tool === 'eraser' && !this.opt.noErase) {
-        this.a = { erase: true, id: e.pointerId, pen, removed: [], lx: x, ly: y };
+        this.a = { erase: true, id: e.pointerId, pen, removed: [], lx: x, ly: y, line: (T.data.settings || {}).eraseMode === 'line' };
+        this.circle(x, y);
         this.eraseAt(x, y);
-      } else {
-        const st = { c: COLORS[tool] || COLORS.black, w: size('pen'), p: this.loc(x, y, g) };
-        this.a = { id: e.pointerId, pen, g, st };
+      } else if (this.opt.pen) { // やることの手書き: いつも黒のペン
+        this.a = { id: e.pointerId, pen, g, st: { c: COLORS.black, w: SIZES.pen.m, p: this.loc(x, y, g) } };
         this.piece();
+      } else {
+        const c = conf(), type = c.type, st = { c: c.color, w: size('pen'), p: this.loc(x, y, g) };
+        if (TAG[type]) { st.t = TAG[type]; st.o = (c.op[type] || OPACITY[type]) / 100; }
+        this.a = { id: e.pointerId, pen, g, st, type, base: { w: st.w, o: st.o }, tilt: [], prs: [] };
+        this.feel(e);
+        if (st.t) this.live(); else this.piece();
       }
     }
     move(e) {
@@ -185,12 +287,14 @@ T.ink = (function () {
           const n = Math.max(1, Math.ceil(Math.hypot(x - a.lx, y - a.ly) / 4));
           for (let i = 1; i <= n; i++) this.eraseAt(a.lx + (x - a.lx) * i / n, a.ly + (y - a.ly) * i / n);
           a.lx = x; a.ly = y;
+          this.circle(x, y);
           continue;
         }
         const p = this.loc(x, y, a.g), q = a.st.p, n = q.length;
         if (Math.abs(p[0] - q[n - 2]) + Math.abs(p[1] - q[n - 1]) < 0.8) continue;
         q.push(p[0], p[1]);
-        this.piece();
+        this.feel(ev);
+        if (a.st.t) this.live(); else this.piece();
       }
     }
     // 書いている線の、いちばん新しい部分だけを描く
@@ -211,6 +315,33 @@ T.ink = (function () {
       }
       c.setTransform(1, 0, 0, 1, 0, 0);
     }
+    // 色鉛筆: ペンを寝かせると太く薄く。筆圧のわかるペンなら、強く押すと濃く(線1本ごとの平均)
+    feel(e) {
+      const a = this.a;
+      if (a.type !== 'pencil' || e.pointerType !== 'pen') return;
+      if (typeof e.altitudeAngle === 'number') a.tilt.push(1 - Math.max(0, Math.min(1, e.altitudeAngle / (Math.PI / 2))));
+      if (e.pressure > 0 && e.pressure < 1 && e.pressure !== 0.5) a.prs.push(e.pressure);
+      const avg = l => l.reduce((x, y) => x + y, 0) / l.length;
+      const tl = a.tilt.length ? avg(a.tilt) : 0, pr = a.prs.length ? avg(a.prs) : 0.5;
+      a.st.w = Math.round(a.base.w * (1 + 1.6 * tl) * 100) / 100;
+      a.st.o = Math.round(Math.max(0.1, Math.min(1, a.base.o * (1 - 0.4 * tl) * (0.6 + 0.8 * pr))) * 100) / 100;
+    }
+    // 書いている途中のマーカー・色鉛筆を、線全体で描きなおす
+    live() {
+      const a = this.a, g = a.g, c = this.lctx;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, this.lv.width, this.lv.height);
+      c.setTransform(this.dpr * g.s, 0, 0, this.dpr * g.s, this.dpr * g.x, this.dpr * g.y);
+      strokeOn(c, a.st, g.s);
+      c.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    clearLive() { this.lctx.setTransform(1, 0, 0, 1, 0, 0); this.lctx.clearRect(0, 0, this.lv.width, this.lv.height); }
+    // 消える範囲の丸を出す(x, y はページの中の位置)
+    circle(x, y) {
+      const d = size('eraser') * 2;
+      Object.assign(this.ec.style, { width: d + 'px', height: d + 'px', left: (x - d / 2) + 'px', top: (y - d / 2) + 'px' });
+      this.ec.hidden = false;
+    }
     up(e) {
       const a = this.a;
       if (!a || e.pointerId !== a.id) return;
@@ -223,11 +354,14 @@ T.ink = (function () {
       if (!a || e.pointerId !== a.id) return;
       if (a.pen || a.erase) { this.finish(); return; }
       this.a = null;
+      this.clearLive();
       if (this.stale) this.layout(); else this.draw();
     }
     finish() {
       const a = this.a;
       this.a = null;
+      this.ec.hidden = true;
+      this.clearLive();
       T.app.suppressClick();
       if (a.erase) {
         if (a.removed.length && !this.opt.noUndo) pushUndo({ t: 'erase', list: a.removed });
@@ -241,17 +375,22 @@ T.ink = (function () {
       }
       if (this.stale) this.layout(); else this.draw();
     }
-    // 消しゴム: さわった線を1本まるごと消す
+    // 消しゴム: 触れた所だけ消す(線は切れて残る)。「線ごと」のときは、さわった線を1本まるごと消す
     eraseAt(x, y) {
       let any = false;
-      const R = size('eraser');
+      const R = size('eraser'), line = this.a.line;
       for (const g of this.regions) {
         const k = 'ink:' + g.key, arr = T.store.peek(k);
         if (!arr || !arr.length) continue;
         const lx = (x - g.x) / g.s, ly = (y - g.y) / g.s, r = R / g.s;
         let hit = false;
         for (let i = arr.length - 1; i >= 0; i--) {
-          if (near(arr[i], lx, ly, r)) { this.a.removed.push({ k, st: arr[i], i }); arr.splice(i, 1); hit = true; }
+          const old = arr[i];
+          const news = line ? (near(old, lx, ly, r) ? [] : null) : cut(old, lx, ly, r);
+          if (!news) continue;
+          arr.splice(i, 1, ...news);
+          this.a.removed.push({ k, old, i, news });
+          hit = true;
         }
         if (hit) { T.store.set(k, arr); any = true; }
       }
@@ -268,10 +407,12 @@ T.ink = (function () {
       const arr = T.store.peek(op.k) || [];
       const i = arr.lastIndexOf(op.st);
       if (i >= 0) { arr.splice(i, 1); T.store.set(op.k, arr); }
-    } else {
+    } else { // 消したのを戻す: 切れた線を外して、元の線をもとの場所へ(あとに消した順に戻す)
       for (let j = op.list.length - 1; j >= 0; j--) {
         const r = op.list[j], arr = T.store.peek(r.k) || [];
-        arr.splice(Math.min(r.i, arr.length), 0, r.st);
+        let at = -1;
+        for (const n of r.news) { const i = arr.indexOf(n); if (i >= 0) { arr.splice(i, 1); if (at < 0 || i < at) at = i; } }
+        arr.splice(at >= 0 ? at : Math.min(r.i, arr.length), 0, r.old);
         T.store.set(r.k, arr);
       }
     }
@@ -297,8 +438,8 @@ T.ink = (function () {
       return s + `L${f(p[p.length - 2])} ${f(p[p.length - 1])}`;
     };
     const w = Math.round(h * vw / vh);
-    return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"/>`).join('')}</svg>`;
+    return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"${st.o !== undefined ? ` stroke-opacity="${st.o}"` : ''}/>`).join('')}</svg>`;
   }
 
-  return { Layer, undo, pushUndo, clearUndo, relayoutAll, svg, COLORS, SIZES };
+  return { Layer, undo, pushUndo, clearUndo, relayoutAll, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut };
 })();

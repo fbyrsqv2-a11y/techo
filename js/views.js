@@ -44,16 +44,20 @@
   const mark = e => { const c = col(e); return c ? `<span class="sg gc" style="color:${c}">○</span>` : '<span class="sg">○</span>'; };
   const evLine = e => `<p class="it" data-act="ev" data-id="${esc(e.id)}">${mark(e)}<span class="mono tm">${e.allDay ? 'ALL DAY' : e.start}</span><span class="tw"><span class="tx">${esc(e.title)}</span></span></p>`;
 
-  // 右ページ(メモ)の道具
+  // 画面の右端の道具箱(ペン・色・消しゴム・元に戻す・写真)。どの画面でも、指で拡大しても同じ所に出る
+  function dock() {
+    const t = T.state.tool, c = T.ink.conf();
+    const b = (k, inner, label) => `<button class="tool${k === 'eraser' ? ' er' : ' pn'}${t === k ? ' on' : ''}" data-act="tool" data-t="${k}" aria-label="${label}" aria-pressed="${t === k}">${inner}</button>`;
+    return `${b('pen', T.icon[c.type === 'pen' ? 'tpen' : c.type], T.ink.TYPES[c.type])}<button class="tool cl" data-act="pcolorOpen" aria-label="ペンの色"><span class="swc" style="background:${c.color}"></span></button>${b('eraser', T.icon.eraser, '消しゴム')}<button class="tool" data-act="undo" aria-label="元に戻す">${T.icon.undo}</button><button class="tool" data-act="photo" aria-label="写真を貼る">${T.icon.photo}</button>`;
+  }
+  // 右ページ(メモ)の上: Google と「＋ 予定」「＋ ページ」
   function toolbar(kind) {
-    const t = T.state.tool;
-    const b = (k, inner, label) => `<button class="tool${k === 'eraser' ? ' er' : ''}${t === k ? ' on' : ''}" data-act="tool" data-t="${k}" aria-label="${label}" aria-pressed="${t === k}">${inner}</button>`;
     const g = T.google.label();
     const gl = `<button class="gl push" data-act="settings" aria-label="${g.aria}"><span class="mono">GOOGLE</span><span class="jp ${g.cls}">${g.txt}</span></button>`;
     const add = kind === 'page'
       ? `<button class="btn" data-act="memoAdd"><span class="jp jpc">＋ ページ</span></button>`
       : `<button class="btn" data-act="addEvent"><span class="jp jpc">＋ 予定</span></button>`;
-    return `<div class="tb">${b('black', '<span class="dotc k"></span>', '黒のペン')}${b('red', '<span class="dotc r"></span>', '赤のペン')}${b('eraser', T.icon.eraser, '消しゴム')}<button class="tool" data-act="undo" aria-label="元に戻す">${T.icon.undo}</button><button class="tool" data-act="photo" aria-label="写真を貼る">${T.icon.photo}</button>${gl}${add}</div>`;
+    return `<div class="tb">${gl}${add}</div>`;
   }
   function notes(c, o) {
     const head = o.head || `<div class="nh"><span class="mono nt">NOTES</span>${c.single ? `<span class="mono ns">${o.sub}</span>` : ''}<span class="jp jpr nl">${o.label}</span></div>`;
@@ -254,5 +258,5 @@
     }
   };
 
-  T.views = { month, week, day, todo, year, tabs, topTabs, index, col };
+  T.views = { month, week, day, todo, year, tabs, topTabs, index, col, dock };
 })();

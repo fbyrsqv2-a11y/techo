@@ -4,7 +4,7 @@
   const S = T.state;
   const COVER = 'techo-cover'; // 表紙を出さないときだけ 'off'(読み込みを待たずに決めたいので localStorage に置く)
   let app, vp, track, pgL, pgR, bodyL, bodyR, below, ttabs, idx, layerL, layerR;
-  let suppressUntil = 0, lastPen = -1e9, tok = 0, lastKeys = '', shownDay = '', pop = null, soon = 0;
+  let dock = null, suppressUntil = 0, lastPen = -1e9, tok = 0, lastKeys = '', shownDay = '', pop = null, soon = 0;
   const touching = new Map(); // いま画面にふれている指・ペン(id → ふれた時刻)
 
   T.app = {
@@ -14,6 +14,7 @@
     suppressClick(ms = 350) { suppressUntil = performance.now() + ms; },
     penTick(first) { lastPen = performance.now(); if (first) noticePen(); },
     penActive() { return performance.now() - lastPen < 700; },
+    page() { return S.mode === 'single' && S.side === 'L' ? pgL : pgR; },
     fingerDraws() { return !!T.data.settings.fingerDraw; },
     inEdge(x) {
       if (S.mode !== 'single') return false;
@@ -73,6 +74,7 @@
     if (S.view === 'month' || S.view === 'week' || S.view === 'day') S.cal = S.view;
     closePop();
     app.className = `${S.mode} side-${S.side} v-${S.view}`;
+    dock.innerHTML = T.views.dock();
     bodyL.innerHTML = V.left(c);
     bodyR.innerHTML = V.right(c);
     T.pics.render(bodyL);
@@ -154,35 +156,150 @@
     go({ view, date: d, side: 'L' });
   }
 
-  // ペン・消しゴムの太さの窓(選んでいる道具をもう一度押すと出る)
+  // ペン・消しゴムの窓(選んでいる道具をもう一度押すと出る)。ペンは種類・太さ・不透明度・色、消しゴムは大きさ・消し方
+  const TYPE_SAMPLE = {
+    pen: c => `<path d="M4 14c6-8 10 6 16-2s10 6 16-2" stroke="${c}" stroke-width="2" fill="none" stroke-linecap="round"/>`,
+    marker: c => `<path d="M4 10h32" stroke="${c}" stroke-width="10" opacity=".45"/>`,
+    pencil: c => `<path d="M4 14c6-8 10 6 16-2s10 6 16-2" stroke="${c}" stroke-width="4" fill="none" stroke-dasharray="1 1.6" opacity=".75"/><path d="M4 12c6-8 10 6 16-2s10 6 16-2" stroke="${c}" stroke-width="2" fill="none" stroke-dasharray=".6 2.2" opacity=".5"/>`
+  };
+  const DOT = { pen: [3, 5, 9], marker: [8, 13, 19], pencil: [4, 6, 10], eraser: [8, 16, 28] };
+  const NAMES = { pen: ['細', '中', '太'], eraser: ['小', '中', '大'] };
   function closePop() {
     if (!pop) return;
     pop.el.remove();
     pop.btn.setAttribute('aria-expanded', 'false');
     pop = null;
   }
-  function openPop(btn) {
+  function sizesHtml(kind, cur, color) {
+    const nm = NAMES[kind === 'eraser' ? 'eraser' : 'pen'];
+    return `<div class="row">${['s', 'm', 'l'].map((k, i) => `<button class="sz${k === cur ? ' on' : ''}" data-act="size" data-s="${k}" aria-pressed="${k === cur}" aria-label="${nm[i]}"><b><i style="width:${DOT[kind][i]}px;height:${DOT[kind][i]}px${color ? ';background:' + color : ''}"></i></b><span class="jp jpc">${nm[i]}</span></button>`).join('')}</div>`;
+  }
+  const trackBg = c => `linear-gradient(to right, transparent, ${c}), repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0/8px 8px`;
+  function penHtml() {
+    const c = T.ink.conf(), t = c.type, TY = T.ink.TYPES;
+    const ty = k => `<button class="ty${k === t ? ' on' : ''}" data-act="ptype" data-v="${k}" aria-pressed="${k === t}"><svg width="44" height="22" viewBox="0 0 40 20" aria-hidden="true">${TYPE_SAMPLE[k](c.color)}</svg><span class="jp jpc">${TY[k]}</span></button>`;
+    const custom = !T.ink.PALETTE.includes(c.color);
+    const sw = T.ink.PALETTE.map(x => `<button class="sw${x === c.color ? ' on' : ''}" data-act="pcolor" data-c="${x}" style="background:${x}" aria-label="色 ${x}" aria-pressed="${x === c.color}"></button>`).join('') +
+      `<button class="sw add${custom ? ' on' : ''}" data-act="pcustom" aria-label="自分の色を作る"${custom ? ` style="background:${c.color}"` : ''}><span>+</span></button>`;
+    const op = t === 'pen' ? '' : `<h4><span>不透明度</span><span class="mono opv">${c.op[t]}%</span></h4><input class="op" type="range" min="10" max="100" step="5" value="${c.op[t]}" aria-label="不透明度" style="--tr:${trackBg(c.color)}">`;
+    return `<h4><span>種類</span></h4><div class="row">${ty('pen')}${ty('marker')}${ty('pencil')}</div>` +
+      `<h4><span>太さ</span></h4>${sizesHtml(t, c.size[t], c.color)}${op}` +
+      `<h4><span>色</span><span>右下の + で自分の色</span></h4><div class="sws">${sw}</div>`;
+  }
+  function eraserHtml() {
+    const st = T.data.settings, m = st.eraseMode || 'part';
+    const b = (k, l) => `<button class="${m === k ? 'on' : ''}" data-act="emode" data-v="${k}" aria-pressed="${m === k}"><span class="jp jpc">${l}</span></button>`;
+    return `<h4><span>大きさ</span></h4>${sizesHtml('eraser', st.eraserSize || 'm')}` +
+      `<h4><span>消し方</span></h4><div class="seg">${b('part', '触れた所だけ')}${b('line', '線ごと')}</div>` +
+      `<p class="note jp">消している間は、消える範囲を丸で出します。</p>`;
+  }
+  // 自分の色を作る(色あい・あざやかさ・明るさ)
+  const hsv2hex = (h, s, v) => {
+    const f = n => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return '#' + [f(5), f(3), f(1)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+  };
+  function hex2hsv(hex) {
+    const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+    const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+    let h = 0;
+    if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [(h * 60 + 360) % 360, mx ? d / mx : 0, mx];
+  }
+  function colorHtml() {
+    const c = T.ink.conf();
+    const rec = c.recent.map(x => `<button class="sw sm" data-act="prec" data-c="${x}" style="background:${x}" aria-label="色 ${x}"></button>`).join('');
+    return `<h4><span>自分の色を作る</span></h4><div class="sv"><span class="ring"></span></div><div class="hue"><span class="ring"></span></div>` +
+      (rec ? `<h4><span>最近使った色</span></h4><div class="row">${rec}</div>` : '') +
+      `<div class="ft"><span class="pv"></span><button class="btn" data-act="pcback"><span class="jp jpc">やめる</span></button><button class="btn solid" data-act="pcok"><span class="jp jpc">この色を使う</span></button></div>`;
+  }
+  function paintColor() {
+    const el = pop.el, [h, s, v] = pop.hsv, hex = hsv2hex(h, s, v);
+    el.querySelector('.sv').style.background = `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${h}, 100%, 50%))`;
+    Object.assign(el.querySelector('.sv .ring').style, { left: s * 100 + '%', top: (1 - v) * 100 + '%' });
+    el.querySelector('.hue .ring').style.left = h / 360 * 100 + '%';
+    el.querySelector('.pv').style.background = hex;
+    pop.hex = hex;
+  }
+  function bindColor() {
+    const drag = (sel, fn) => {
+      const el = pop.el.querySelector(sel);
+      const at = e => { const b = el.getBoundingClientRect(); fn(Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)), Math.max(0, Math.min(1, (e.clientY - b.top) / b.height))); paintColor(); };
+      el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ } at(e); el.onpointermove = ev => at(ev); });
+      el.addEventListener('pointerup', () => { el.onpointermove = null; });
+      el.addEventListener('pointercancel', () => { el.onpointermove = null; });
+    };
+    drag('.sv', (x, y) => { pop.hsv[1] = x; pop.hsv[2] = 1 - y; });
+    drag('.hue', x => { pop.hsv[0] = Math.min(359.9, x * 360); });
+  }
+  // 窓の中身を作りなおす(種類・色を変えたとき)
+  function fillPop() {
+    const el = pop.el, k = pop.kind;
+    el.className = 'pp' + (k === 'eraser' ? ' er' : '');
+    el.setAttribute('aria-label', k === 'eraser' ? '消しゴムの大きさと消し方' : k === 'color' ? '自分の色を作る' : 'ペンの種類・太さ・色');
+    el.innerHTML = k === 'eraser' ? eraserHtml() : k === 'color' ? colorHtml() : penHtml();
+    if (k === 'color') { pop.hsv = hex2hsv(T.ink.conf().color); paintColor(); bindColor(); }
+    const op = el.querySelector('.op');
+    if (op) op.addEventListener('input', () => {
+      const c = T.ink.conf();
+      c.op[c.type] = +op.value;
+      el.querySelector('.opv').textContent = op.value + '%';
+      T.data.saveSettings();
+    });
+    place();
+  }
+  // 窓は道具箱の左に、押したボタンの高さで出す(画面からはみ出さない)。位置は道具箱の中の長さで決める
+  function place() {
+    const { el, btn } = pop, v = window.visualViewport;
+    const h = el.offsetHeight, H = v ? v.height * v.scale : innerHeight, D = dock.offsetHeight; // H: 画面の高さ。道具箱は画面の高さの真ん中
+    const by = btn.offsetTop + btn.offsetHeight / 2; // 道具箱の中での、ボタンの真ん中
+    const min = 6 - (H - D) / 2, max = (H + D) / 2 - 6 - h;
+    const top = Math.max(min, Math.min(by - h / 2, max));
+    el.style.top = top + 'px';
+    el.style.setProperty('--ay', (by - top - 5) + 'px');
+  }
+  function openPop(btn, kind) {
     closePop();
-    const er = S.tool === 'eraser', st = T.data.settings, cur = (er ? st.eraserSize : st.penSize) || 'm';
-    const list = er ? [['s', '小', 8], ['m', '中', 16], ['l', '大', 28]] : [['s', '細', 3], ['m', '中', 5], ['l', '太', 9]];
-    const page = btn.closest('.pg'), b = btn.getBoundingClientRect(), r = page.getBoundingClientRect();
-    const left = Math.max(4, b.left - r.left - 10);
     const el = document.createElement('div');
-    el.className = 'szp' + (er ? ' er' : S.tool === 'red' ? ' r' : '');
     el.setAttribute('role', 'group');
-    el.setAttribute('aria-label', er ? '消しゴムの大きさ' : 'ペンの太さ');
-    el.style.left = left + 'px';
-    el.style.top = (b.bottom - r.top + 8) + 'px';
-    el.style.setProperty('--ax', (b.left - r.left + b.width / 2 - left - 5) + 'px');
-    el.innerHTML = list.map(([k, l, d]) => `<button class="sz${k === cur ? ' on' : ''}" data-act="size" data-s="${k}" aria-pressed="${k === cur}" aria-label="${l}"><b><i style="width:${d}px;height:${d}px"></i></b><span class="jp jpc">${l}</span></button>`).join('');
-    page.appendChild(el);
+    el.dataset.nodraw = '';
+    dock.appendChild(el);
     btn.setAttribute('aria-expanded', 'true');
-    pop = { el, btn };
+    pop = { el, btn, kind };
+    fillPop();
+  }
+  // 道具の並びの、ペンの絵と色の丸を今の設定にそろえる
+  function paintTools() {
+    const c = T.ink.conf();
+    dock.querySelectorAll('.tool[data-t=pen]').forEach(b => { b.innerHTML = T.icon[c.type === 'pen' ? 'tpen' : c.type]; b.setAttribute('aria-label', T.ink.TYPES[c.type]); });
+    dock.querySelectorAll('.tool.cl .swc').forEach(s => { s.style.background = c.color; });
+  }
+  function penSet(fn) {
+    fn(T.ink.conf());
+    T.data.saveSettings();
+    paintTools();
+    if (pop) fillPop();
   }
   function setSize(s) {
-    T.data.settings[S.tool === 'eraser' ? 'eraserSize' : 'penSize'] = s;
+    if (S.tool === 'eraser') T.data.settings.eraserSize = s;
+    else { const c = T.ink.conf(); c.size[c.type] = s; }
     T.data.saveSettings();
-    closePop();
+    if (pop) fillPop();
+  }
+  function useColor(hex) {
+    penSet(c => {
+      c.color = hex;
+      if (!T.ink.PALETTE.includes(hex)) c.recent = [hex, ...c.recent.filter(x => x !== hex)].slice(0, 6);
+    });
+  }
+
+  // 道具箱: 指で拡大しても、見えている画面の右端に同じ大きさで出す(拡大の分だけ小さくして、見えている所へ動かす)
+  const dockScale = () => (window.visualViewport && visualViewport.scale > 1.01 ? visualViewport.scale : 1);
+  function fitDock() {
+    const v = window.visualViewport, k = dockScale();
+    if (k === 1) { dock.classList.remove('zoom'); dock.style.transform = ''; return; }
+    dock.classList.add('zoom');
+    const w = dock.offsetWidth, h = dock.offsetHeight;
+    dock.style.transform = `translate(${v.offsetLeft + v.width - w / k}px, ${v.offsetTop + (v.height - h / k) / 2}px) scale(${1 / k})`;
   }
 
   function step(dir) {
@@ -211,8 +328,8 @@
 
   function setTool(t) {
     closePop();
-    S.tool = t;
-    app.querySelectorAll('.tool[data-t]').forEach(b => {
+    S.tool = t === 'eraser' ? 'eraser' : 'pen';
+    dock.querySelectorAll('.tool[data-t]').forEach(b => {
       b.classList.toggle('on', b.dataset.t === t);
       b.setAttribute('aria-pressed', b.dataset.t === t);
     });
@@ -250,10 +367,21 @@
       case 'addEvent': T.sheets.event({ date: eventDate(), side: 'R' }); break;
       case 'tool':
         if (el.dataset.t !== S.tool) setTool(el.dataset.t);
-        else if (pop) closePop();
-        else openPop(el);
+        else if (pop && pop.btn === el) closePop();
+        else openPop(el, S.tool === 'eraser' ? 'eraser' : 'pen');
+        break;
+      case 'pcolorOpen': // 色の丸: ペンにして、ペンの窓を出す
+        if (pop && pop.btn === el) { closePop(); break; }
+        if (S.tool !== 'pen') setTool('pen');
+        openPop(el, 'pen');
         break;
       case 'size': setSize(el.dataset.s); break;
+      case 'ptype': penSet(c => { c.type = el.dataset.v; }); break;
+      case 'pcolor': case 'prec': useColor(el.dataset.c); if (a === 'prec') { pop.kind = 'pen'; fillPop(); } break;
+      case 'pcustom': pop.kind = 'color'; fillPop(); break;
+      case 'pcback': pop.kind = 'pen'; fillPop(); break;
+      case 'pcok': { const hex = pop.hex; pop.kind = 'pen'; useColor(hex); break; }
+      case 'emode': T.data.settings.eraseMode = el.dataset.v; T.data.saveSettings(); fillPop(); break;
       case 'undo': T.ink.undo(); break;
       case 'photo': T.pics.pick(el); break;
       case 'picDel': T.pics.del(); break;
@@ -274,7 +402,7 @@
   function bindSwipe() {
     let sw = null;
     vp.addEventListener('pointerdown', e => {
-      if (S.mode !== 'single' || e.pointerType === 'pen' || T.app.penActive() || e.button > 0) return;
+      if (S.mode !== 'single' || e.pointerType === 'pen' || T.app.penActive() || e.button > 0 || e.target.closest('[data-nodraw]')) return;
       sw = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), go: false };
     });
     vp.addEventListener('pointermove', e => {
@@ -319,6 +447,9 @@
     below = app.querySelector('.below');
     ttabs = app.querySelector('.ttabs');
     idx = app.querySelector('.idx');
+    dock = document.getElementById('dock');
+    fitDock();
+    if (window.visualViewport) { visualViewport.addEventListener('resize', fitDock); visualViewport.addEventListener('scroll', fitDock); }
     S.date = T.today();
     await T.store.init();
     await T.data.load();
@@ -330,7 +461,7 @@
     document.addEventListener('pointerdown', e => {
       touching.set(e.pointerId, performance.now());
       suppressUntil = 0;
-      if (pop && !pop.el.contains(e.target) && !pop.btn.contains(e.target)) closePop(); // 太さの窓の外にさわったら閉じる
+      if (pop && !pop.el.contains(e.target) && !pop.btn.contains(e.target)) closePop(); // ペン・消しゴムの窓の外にさわったら閉じる
     }, true);
     ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, e => touching.delete(e.pointerId), true));
     document.addEventListener('click', onClick, true);

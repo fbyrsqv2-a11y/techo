@@ -1,10 +1,10 @@
 /* 共通の小さな道具(日付・文字・アイコン) */
 'use strict';
 const T = window.T = {};
-T.VERSION = '0.5.8';
+T.VERSION = '0.6.0';
 
 // 画面の状態。view = month | week | day | todo | year、cal = 最後に見た暦の画面、date = 表示の基準日('YYYY-MM-DD')
-T.state = { view: 'week', cal: 'week', date: '', side: 'L', tool: 'black', memo: 0, mode: 'spread' };
+T.state = { view: 'week', cal: 'week', date: '', side: 'L', tool: 'pen', memo: 0, mode: 'spread' };
 
 T.esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 T.uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -42,6 +42,9 @@ T.icon = {
   eraser: svg(18, 1.6, '<path d="M8 20h12"/><path d="M4.5 14.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 18H8z"/>'),
   undo: svg(18, 1.6, '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'),
   pen: svg(16, 1.6, '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>'),
+  tpen: svg(21, 1.6, '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>'),
+  marker: svg(21, 1.6, '<path d="M7 17l-2 3h5l1-2"/><path d="M8 16l8-11 4 3-8 11z"/><path d="M8 16l4 3"/>'),
+  pencil: svg(21, 1.6, '<path d="M4 20l1.5-5L16 4.5l3.5 3.5L9 18.5z"/><path d="M5.5 15l3.5 3.5"/><path d="M4 20l2.2-.7-1.5-1.5z" fill="currentColor"/>'),
   close: svg(18, 1.6, '<path d="M6 6l12 12M18 6L6 18"/>'),
   photo: svg(19, 1.6, '<rect x="3" y="5" width="18" height="14" rx="1.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="M21 15.5l-5-5L7 19"/>')
 };

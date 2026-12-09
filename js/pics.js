@@ -236,7 +236,8 @@ T.pics = (function () {
 
   // 「写真」ボタン: 写真アプリから選ぶ・カメラで撮る。そのページのメモ欄に貼る
   function pick(btn) {
-    const el = btn.closest('.pg').querySelector('.pb .notes[data-ink]') || btn.closest('.pg').querySelector(REG);
+    const pg = btn.closest('.pg') || T.app.page(); // 右端の道具箱から: いま見ているページ(見開きは右のメモ)
+    const el = pg.querySelector('.pb .notes[data-ink]') || pg.querySelector(REG);
     if (!el) return;
     pickKey = el.dataset.ink;
     if (!input) {
