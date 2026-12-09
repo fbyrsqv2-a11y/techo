@@ -254,7 +254,7 @@ T.sheets = (function () {
       return `<div class="acc"><div class="ah"><span class="mono">${esc(a.label)}</span>` +
         (err ? '<span class="gs err jp">! 読み込めませんでした</span>' : '<span class="gs on jp">つながっています</span>') +
         `<button class="x2 jp${armed ? ' warn' : ''}" data-act="sh-g-off" data-acct="${esc(a.id)}">${armed ? 'もう一度押すと、やめます' : 'やめる'}</button></div>` +
-        (err ? `<p class="note-txt warn-txt">${esc(a.error)}${i.at ? '前に読み込んだ予定を表示しています。' : ''}</p>` : '') +
+        (err ? `<p class="note-txt warn-txt">${esc(a.error)}${a.has ? '前に読み込んだ予定を表示しています。' : ''}</p>` : '') +
         (armed ? `<p class="note-txt">もう一度つなぐときは、Apps Script の画面で「reset」を実行してから、URL を貼ってください。</p>` : '') +
         cals + `</div>`;
     };

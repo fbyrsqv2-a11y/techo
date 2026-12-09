@@ -8,7 +8,8 @@ T.google = (function () {
   const CONF = 'gconf', CACHE = 'gcal';
   const PAST = 2, AHEAD = 12;          // ふだん読む範囲: 2か月前〜12か月先
   const STALE = 10 * 60 * 1000;        // 手帳に戻ったとき、10分たっていたら読みなおす
-  const TIMEOUT = 45000;
+  const opt = { timeout: 90000 };     // 1回の返事を待つ長さ(テストで短くする)
+  const PIECE = 3;                     // 1回に読む月数
   const RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
   const HOLIDAY = /#holiday@group\.v\.calendar\.google\.com$/;
 
@@ -58,7 +59,7 @@ T.google = (function () {
   /* ---------- 通信 ---------- */
   async function call(url, params) {
     const u = url + '?' + new URLSearchParams(params).toString();
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), TIMEOUT);
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), opt.timeout);
     let res;
     try { res = await fetch(u, { cache: 'no-store', credentials: 'omit', signal: ac.signal }); }
     catch (e) { throw ac.signal.aborted ? 'timeout' : 'net'; }
@@ -72,7 +73,7 @@ T.google = (function () {
     dev: '「…/dev」で終わる URL ではなく、「ウェブアプリ」の「…/exec」で終わる URL を貼ってください。',
     paired: 'この中継は、もうほかの端末とつながっています。Apps Script の画面で「reset」を実行してから、もう一度つないでください。',
     net: '中継に届きませんでした。圏外でないか、公開の設定(アクセスできるユーザー「全員」)を確かめてください。',
-    timeout: 'Google の返事が来ませんでした。しばらくしてから、もう一度試してください。',
+    timeout: 'Google の返事が来ませんでした(予定やカレンダーが多いと時間がかかります)。少しおいて「もう一度読み込む」を押してください。',
     http: '中継が見つかりませんでした。URL と、デプロイが残っているかを確かめてください。',
     html: '中継の返事が読めませんでした。公開の設定(実行するユーザー「自分」、アクセスできるユーザー「全員」)を確かめてください。',
     key: '中継とのつながりが切れました(reset した、または中継を作り直した)。このアカウントの「やめる」を押してから、もう一度つないでください。',
@@ -128,40 +129,53 @@ T.google = (function () {
     return [T.addMonths(t, -PAST), T.addDays(T.addMonths(t, AHEAD + 1), -1)];
   }
 
-  // 全部のアカウントを同時に読む。読めたアカウントの分だけ入れかえる
+  // 読む範囲を3か月ずつに分ける(予定やカレンダーが多いアカウントでも、1回の返事が待ちきれる長さに)。今日に近いものから読む
+  function pieces(from, to) {
+    const out = [];
+    for (let a = from; a <= to; a = T.addMonths(a, PIECE)) out.push([a, T.addDays(T.addMonths(a, PIECE), -1) < to ? T.addDays(T.addMonths(a, PIECE), -1) : to]);
+    const t = T.today(), dist = p => (t < p[0] ? T.parse(p[0]) - T.parse(t) : t > p[1] ? T.parse(t) - T.parse(p[1]) : 0);
+    return out.sort((x, y) => dist(x) - dist(y));
+  }
+
+  // 全部のアカウントを同時に読む(アカウントの中では、分けた範囲を順に)。読めた分だけ入れかえ、そのつど画面に出す
   function sync(range) {
     if (!on()) return Promise.resolve();
     if (busy) return busy;
     const full = !range, [from, to] = range || defaultRange();
+    const ps = pieces(from, to);
     busy = (async () => {
-      const before = sig();
       const list = accts().slice();
+      const got = new Map(ps.map(p => [p, new Set()])); // 範囲ごとに、読めた(または合言葉が合わない)アカウント
       await Promise.all(list.map(async a => {
-        try {
-          const r = await call(a.url, { a: 'events', k: a.key, from: ms(from), to: ms(T.addDays(to, 1)) });
-          if (!r || !r.ok) throw r && r.err === 'key' ? 'key' : 'bad';
-          merge(a, r, from, to);
-          st[a.id] = { status: 'ok', errCode: '', error: '' };
-        } catch (e) {
-          const code = typeof e === 'string' ? e : 'bad';
-          st[a.id] = { status: 'err', errCode: code, error: msgOf(code) };
-          failAt = Date.now();
+        for (const p of ps) {
+          try {
+            const r = await call(a.url, { a: 'events', k: a.key, from: ms(p[0]), to: ms(T.addDays(p[1], 1)) });
+            if (!r || !r.ok) throw r && r.err === 'key' ? 'key' : 'bad';
+            const before = sig();
+            merge(a, r, p[0], p[1]);
+            st[a.id] = { status: 'ok', errCode: '', error: '' };
+            got.get(p).add(a.id);
+            cache.at = Date.now();
+            saveCache();
+            changed(sig() !== before);
+          } catch (e) {
+            const code = typeof e === 'string' ? e : 'bad';
+            st[a.id] = { status: 'err', errCode: code, error: msgOf(code) };
+            failAt = Date.now();
+            if (code === 'key') ps.forEach(q => got.get(q).add(a.id)); // つなぎ直すまで待たない
+            return; // このアカウントの残りは、次に読むときに
+          }
         }
       }));
-      // 読めた範囲を覚える(合言葉が合わないアカウントは、つなぎ直すまで待たない)
-      const done = list.every(a => st[a.id].status === 'ok' || st[a.id].errCode === 'key');
-      const anyOk = list.some(a => st[a.id].status === 'ok');
-      if (cache && anyOk) {
-        const now = Date.now();
-        cache.at = now;
-        if (done) {
-          cache.spans = full ? [[from, to]] : addSpan(cache.spans, [from, to]);
-          if (full) cache.full = now;
-        }
+      // 読めた範囲を覚える
+      const done = ps.filter(p => list.every(a => got.get(p).has(a.id)));
+      if (cache && done.length) {
+        if (full && done.length === ps.length) { cache.spans = [[from, to]]; cache.full = Date.now(); }
+        else done.forEach(p => { cache.spans = addSpan(cache.spans, p); });
         saveCache();
       }
       busy = null;
-      changed(sig() !== before);
+      changed(false);
     })();
     changed(false);
     return busy;
@@ -279,10 +293,10 @@ T.google = (function () {
     status: status(), at: cache ? cache.at : 0, errCode: bad ? bad.errCode : '', error: bad ? bad.error : '',
     accts: accts().map((a, i) => {
       const s = st[a.id] || { status: 'ok', errCode: '', error: '' }, c = cache && cache.accts && cache.accts[a.id];
-      return { id: a.id, url: a.url, label: labelOf(a, i), status: s.status, errCode: s.errCode, error: s.error, cals: c ? c.cals.map(k => Object.assign({ on: isOn(a, k) }, k)) : [] };
+      return { id: a.id, url: a.url, label: labelOf(a, i), has: !!c, status: s.status, errCode: s.errCode, error: s.error, cals: c ? c.cals.map(k => Object.assign({ on: isOn(a, k) }, k)) : [] };
     })
     };
   };
 
-  return { load, on, connect, disconnect, sync, ensure, wake, setCal, events, label, info, onChange, calColor, EV_COLOR, PRIVATE: [CONF, CACHE] };
+  return { load, on, connect, disconnect, sync, ensure, wake, setCal, events, label, info, onChange, calColor, EV_COLOR, PRIVATE: [CONF, CACHE], _opt: opt };
 })();
