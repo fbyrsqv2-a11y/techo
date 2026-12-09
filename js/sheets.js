@@ -246,7 +246,7 @@ T.sheets = (function () {
     const acc = a => {
       const err = a.status === 'err';
       const cals = a.cals.map(c => {
-        const why = c.err ? '読めませんでした' : c.holiday && !c.on ? '手帳の祝日と重なるので外しています' : '';
+        const why = c.slow ? '時間がかかりすぎて読めませんでした' : c.err ? '読めませんでした' : c.holiday && !c.on ? '手帳の祝日と重なるので外しています' : '';
         const dot = T.views.col(c) || '#616161';
         return `<div class="cal"><button class="chk${c.on ? ' on' : ''}" data-act="sh-g-cal" data-acct="${esc(a.id)}" data-id="${esc(c.id)}" aria-pressed="${c.on}"><span class="box"></span><span class="jp"><span class="cd" style="background:${dot}"></span>${esc(c.name)}</span></button>${why ? `<span class="why jp">${why}</span>` : ''}</div>`;
       }).join('');

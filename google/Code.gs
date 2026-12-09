@@ -1,5 +1,5 @@
 /**
- * 手帳(techo)と Google カレンダーをつなぐ中継  v1
+ * 手帳(techo)と Google カレンダーをつなぐ中継  v2
  *
  * 使い方
  *   1. script.google.com の新しいプロジェクトに、このコードをすべて貼って保存する
@@ -14,9 +14,15 @@
  *   - つなぎ直すとき(iPhone を替えたときなど)は、上の関数の選択で「reset」を選んで「実行」
  *   - 止めたいときは「デプロイを管理」でこのデプロイを削除(アーカイブ)
  *
+ * 新しいコードにするとき(URL と合言葉はそのまま)
+ *   コードをすべて貼りかえて保存 →「デプロイ」→「デプロイを管理」→ 鉛筆 → バージョン「新バージョン」→「デプロイ」
+ *
+ * 読み込みが遅いとき
+ *   上の関数の選択で「diag」を選んで「実行」→ 下の「実行ログ」に、カレンダーごとの予定の数と、読むのにかかった時間が出ます
+ *
  * いまは予定を読むだけです。Google カレンダーには何も書き込みません。
  */
-var VERSION = 1;
+var VERSION = 2;
 var MAX_DAYS = 500; // 1回に読む日数の上限
 
 function doGet(e) {
@@ -52,42 +58,81 @@ function handle_(q) {
   var saved = props.getProperty('KEY');
   if (!saved || q.k !== saved) return { ok: false, err: 'key' };
   if (q.a === 'ping') return { ok: true, v: VERSION };
-  if (q.a === 'events') return events_(Number(q.from), Number(q.to));
+  if (q.a === 'cals') return cals_();
+  if (q.a === 'events') return q.c ? one_(String(q.c), Number(q.from), Number(q.to)) : events_(Number(q.from), Number(q.to));
   return { ok: false, err: 'unknown' };
 }
 
-// from〜to(ミリ秒。to は含まない)にかかる予定を、すべてのカレンダーから読む
+// カレンダーの一覧だけ(予定は読まない)
+function cals_() {
+  return { ok: true, v: VERSION, cals: CalendarApp.getAllCalendars().map(calInfo_) };
+}
+
+function calInfo_(c) {
+  return { id: c.getId(), name: c.getName(), color: c.getColor(), hidden: c.isHidden(), selected: c.isSelected(), primary: c.isMyPrimaryCalendar() };
+}
+
+function okRange_(from, to) { return from > 0 && to > from && to - from <= MAX_DAYS * 864e5; }
+
+// 1つのカレンダーの予定を読む(v2: 手帳は、表示するカレンダーだけを1つずつ読む)
+function one_(id, from, to) {
+  if (!okRange_(from, to)) return { ok: false, err: 'range' };
+  var c = CalendarApp.getCalendarById(id);
+  if (!c) return { ok: false, err: 'cal' };
+  var tz = Session.getScriptTimeZone(), out = [];
+  var info = calInfo_(c);
+  try { read_(c, 0, new Date(from), new Date(to), tz, out); } catch (err) { return { ok: false, err: 'cal' }; }
+  return { ok: true, v: VERSION, tz: tz, cals: [info], events: out };
+}
+
+// from〜to(ミリ秒。to は含まない)にかかる予定を、すべてのカレンダーから読む(v1 の読み方)
 function events_(from, to) {
-  if (!(from > 0) || !(to > from) || to - from > MAX_DAYS * 864e5) return { ok: false, err: 'range' };
+  if (!okRange_(from, to)) return { ok: false, err: 'range' };
   var a = new Date(from), b = new Date(to), tz = Session.getScriptTimeZone();
   var cals = [], out = [];
   CalendarApp.getAllCalendars().forEach(function (c, i) {
-    var info = { id: c.getId(), name: c.getName(), color: c.getColor(), hidden: c.isHidden(), selected: c.isSelected(), primary: c.isMyPrimaryCalendar() };
+    var info = calInfo_(c);
     cals.push(info);
-    var list;
-    try { list = c.getEvents(a, b); } catch (err) { info.err = 1; return; }
-    list.forEach(function (ev) {
-      try { if (ev.getMyStatus() === CalendarApp.GuestStatus.NO) return; } catch (err) { /* 招待でない予定 */ }
-      var o = { c: i, id: ev.getId(), t: ev.getTitle() };
-      if (ev.isAllDayEvent()) {
-        // 終日の予定の終わりは「最後の日の次の日」で返るので、1日もどす
-        o.d = ymd_(ev.getAllDayStartDate(), tz);
-        o.e = prevDay_(ymd_(ev.getAllDayEndDate(), tz));
-        if (o.e < o.d) o.e = o.d;
-      } else {
-        o.s = ev.getStartTime().getTime();
-        o.f = ev.getEndTime().getTime();
-      }
-      var w = ev.getLocation();
-      if (w) o.w = String(w).slice(0, 300);
-      var n = text_(ev.getDescription());
-      if (n) o.n = n.slice(0, 1000);
-      var k = ev.getColor();
-      if (k) o.k = String(k);
-      out.push(o);
-    });
+    try { read_(c, i, a, b, tz, out); } catch (err) { info.err = 1; }
   });
   return { ok: true, v: VERSION, tz: tz, cals: cals, events: out };
+}
+
+function read_(c, i, a, b, tz, out) {
+  c.getEvents(a, b).forEach(function (ev) {
+    try { if (ev.getMyStatus() === CalendarApp.GuestStatus.NO) return; } catch (err) { /* 招待でない予定 */ }
+    var o = { c: i, id: ev.getId(), t: ev.getTitle() };
+    if (ev.isAllDayEvent()) {
+      // 終日の予定の終わりは「最後の日の次の日」で返るので、1日もどす
+      o.d = ymd_(ev.getAllDayStartDate(), tz);
+      o.e = prevDay_(ymd_(ev.getAllDayEndDate(), tz));
+      if (o.e < o.d) o.e = o.d;
+    } else {
+      o.s = ev.getStartTime().getTime();
+      o.f = ev.getEndTime().getTime();
+    }
+    var w = ev.getLocation();
+    if (w) o.w = String(w).slice(0, 300);
+    var n = text_(ev.getDescription());
+    if (n) o.n = n.slice(0, 1000);
+    var k = ev.getColor();
+    if (k) o.k = String(k);
+    out.push(o);
+  });
+}
+
+// 読み込みが遅いときに実行する: カレンダーごとに、これから3か月の予定の数と、読むのにかかった時間を出す
+function diag() {
+  var t0 = Date.now();
+  var list = CalendarApp.getAllCalendars();
+  Logger.log('カレンダー ' + list.length + ' 個(一覧に ' + (Date.now() - t0) + ' ミリ秒)');
+  var a = new Date(), b = new Date(a.getTime() + 92 * 864e5), tz = Session.getScriptTimeZone();
+  list.forEach(function (c) {
+    var t = Date.now(), out = [], why = '';
+    try { read_(c, 0, a, b, tz, out); } catch (err) { why = ' 読めない: ' + err; }
+    Logger.log((c.isSelected() && !c.isHidden() ? '[表示] ' : '[非表示] ') + c.getName() + ': 予定 ' + out.length + ' 件、' + (Date.now() - t) + ' ミリ秒' + why);
+  });
+  Logger.log('合計 ' + (Date.now() - t0) + ' ミリ秒');
 }
 
 function ymd_(d, tz) { return Utilities.formatDate(d, tz, 'yyyy-MM-dd'); }
