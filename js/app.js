@@ -361,8 +361,40 @@
     }
     T.google.wake(); // つないでいれば、10分以上たっていたら読みなおす(終わったら描きなおす)
     await render();
-    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+    keepFresh();
     window.__techoReady = true;
+  }
+
+  /* ---------- 新しい版に切りかえる ----------
+     ホーム画面のアプリは閉じても裏で待っているだけのことが多く、そのあいだは新しい版を確かめない。
+     → 開いたとき・手帳に戻ったときに確かめ、新しい版が届いたら、書いていない・入力していないときに読み込みなおす */
+  function keepFresh() {
+    if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+    const sw = navigator.serviceWorker;
+    const had = !!sw.controller; // はじめて入れたときは読み込みなおさない
+    let reg = null, checked = 0, want = false, down = 0, timer = 0;
+    sw.register('sw.js').then(r => { reg = r; checked = Date.now(); }).catch(() => {});
+    const check = () => { if (reg && Date.now() - checked > 10000) { checked = Date.now(); reg.update().catch(() => {}); } };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { check(); tryReload(); } });
+    addEventListener('pointerdown', () => { down++; }, true);
+    addEventListener('pointerup', () => { down = Math.max(0, down - 1); }, true);
+    addEventListener('pointercancel', () => { down = Math.max(0, down - 1); }, true);
+    function tryReload() {
+      if (!want) return;
+      clearTimeout(timer);
+      // 書いている・入力しているあいだは待つ
+      if (document.hidden || down > 0 || T.sheets.isOpen()) { timer = setTimeout(tryReload, 1500); return; }
+      want = false;
+      sessionStorage.setItem('techo-updated', T.VERSION);
+      T.store.flushAll().then(() => location.reload(), () => location.reload());
+    }
+    sw.addEventListener('controllerchange', () => { if (had) { want = true; tryReload(); } });
+    // 読み込みなおしたあと: 新しい版になったことを知らせる
+    const old = sessionStorage.getItem('techo-updated');
+    if (old) {
+      sessionStorage.removeItem('techo-updated');
+      if (old !== T.VERSION) T.toast(`新しい版(${T.VERSION})にしました`, 3000);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', boot);
