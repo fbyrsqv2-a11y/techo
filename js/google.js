@@ -184,18 +184,11 @@ T.google = (function () {
   // 1つのアカウントを読む。中継が v2 なら、表示するカレンダーだけを1つずつ(重いカレンダーがあっても、ほかは出す)
   async function readAcct(a, ps, gotPiece) {
     const r0 = await call(a.url, { a: 'cals', k: a.key });
-    if (r0 && r0.ok === false && r0.err === 'unknown') { // v1 の中継: 全部のカレンダーをまとめて読む
-      for (const p of ps) {
-        const r = await call(a.url, { a: 'events', k: a.key, from: ms(p[0]), to: ms(T.addDays(p[1], 1)) });
-        if (!r || !r.ok) throw r && r.err === 'key' ? 'key' : 'bad';
-        const cals = parseCals(a, r.cals);
-        put(a, cals, parseEvents(cals, r.events), p[0], p[1], null);
-        cache.accts[a.id].read = null; // 全部読んだ
-        gotPiece(p);
-      }
-      return;
-    }
+    if (r0 && r0.ok === false && r0.err === 'unknown') return readAll(a, ps, gotPiece, false, 1, false); // v1 の中継
     if (!r0 || !r0.ok) throw r0 && r0.err === 'key' ? 'key' : 'bad';
+    // 「Google Calendar API」のサービスがある中継は、全部のカレンダーをまとめて読んでも速い。
+    // (カレンダーの ID を付けた通信は、仕事の Google アカウントで、中継に届く前に断られることがあった)
+    if (r0.fast) return readAll(a, ps, gotPiece, false, Number(r0.v) || 3, true);
     const cals = parseCals(a, r0.cals);
     const want = cals.filter(c => isOn(a, c));
     if (!cache) cache = { accts: {}, spans: [], at: 0, full: 0 };
@@ -203,7 +196,7 @@ T.google = (function () {
     // fast: 中継に「Google Calendar API」のサービスがある(v3)。ないときは1か月ずつ読む
     cache.accts[a.id] = { cals, events: prev ? prev.events : [], read: want.map(c => c.id), got: !!(prev && prev.got), fast: !!r0.fast, ver: Number(r0.v) || 2 };
     changed(false);
-    let fail = '';
+    let fail = '', first = true;
     for (const p of ps) {
       const sub = r0.fast ? [p] : months(p);
       for (const q of sub) {
@@ -216,6 +209,8 @@ T.google = (function () {
             if (!r || !r.ok) throw r && r.err === 'key' ? 'key' : 'cal';
           } catch (e) {
             if (e === 'key') throw e;
+            // 最初の1回がすぐ断られた = ID を付けた通信が中継に届かない。まとめて(1か月ずつ)読む
+            if (first && e === 'net' && Date.now() - t0 < 3000) return readAll(a, ps, gotPiece, true, Number(r0.v) || 2, false);
             // 一覧は読めたのに通信が切れた = 返事が遅すぎて Safari が切った。そのカレンダーだけ飛ばす
             c.err = true;
             c.slow = e === 'timeout' || e === 'net';
@@ -225,12 +220,26 @@ T.google = (function () {
             changed(false);
             continue;
           }
+          first = false;
           put(a, cals, parseEvents([c], r.events), q[0], q[1], new Set([c.id]));
         }
       }
       gotPiece(p);
     }
     if (want.length && want.every(c => c.err)) throw fail || 'bad'; // 1つも読めなかった
+  }
+  // 全部のカレンダーをまとめて読む(monthly: 1か月ずつ)
+  async function readAll(a, ps, gotPiece, monthly, ver, fast) {
+    for (const p of ps) {
+      for (const q of monthly ? months(p) : [p]) {
+        const r = await call(a.url, { a: 'events', k: a.key, from: ms(q[0]), to: ms(T.addDays(q[1], 1)) });
+        if (!r || !r.ok) throw r && r.err === 'key' ? 'key' : 'bad';
+        const cals = parseCals(a, r.cals);
+        put(a, cals, parseEvents(cals, r.events), q[0], q[1], null);
+        Object.assign(cache.accts[a.id], { read: null, ver, fast }); // 全部読んだ
+      }
+      gotPiece(p);
+    }
   }
   // 範囲を1か月ずつに分ける
   function months(p) {
