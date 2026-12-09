@@ -4,7 +4,7 @@
   const S = T.state;
   const COVER = 'techo-cover'; // 表紙を出さないときだけ 'off'(読み込みを待たずに決めたいので localStorage に置く)
   let app, vp, track, pgL, pgR, bodyL, bodyR, below, ttabs, idx, layerL, layerR;
-  let dock = null, suppressUntil = 0, lastPen = -1e9, tok = 0, lastKeys = '', shownDay = '', pop = null, soon = 0;
+  let dock = null, zm = null, pinch = null, suppressUntil = 0, lastPen = -1e9, tok = 0, lastKeys = '', shownDay = '', pop = null, soon = 0;
   const touching = new Map(); // いま画面にふれている指・ペン(id → ふれた時刻)
 
   T.app = {
@@ -15,6 +15,8 @@
     penTick(first) { lastPen = performance.now(); if (first) noticePen(); },
     penActive() { return performance.now() - lastPen < 700; },
     page() { return S.mode === 'single' && S.side === 'L' ? pgL : pgR; },
+    zoom() { return Z.k; },
+    zoomAt() { return { ...Z }; },
     fingerDraws() { return !!T.data.settings.fingerDraw; },
     inEdge(x) {
       if (S.mode !== 'single') return false;
@@ -68,7 +70,7 @@
     await Promise.all(keys.map(k => T.store.get('ink:' + k, [])).concat(T.pics.preload(keys)));
     if (my !== tok) return;
     const sig = S.view + '|' + keys.join(',');
-    if (sig !== lastKeys) { T.ink.clearUndo(); T.pics.purge(); lastKeys = sig; }
+    if (sig !== lastKeys) { T.ink.clearUndo(); T.pics.purge(); lastKeys = sig; setZoom(1, 0, 0); } // ほかのページへ行ったら拡大を戻す
     const c = { single: S.mode === 'single', today: T.today() };
     shownDay = c.today;
     if (S.view === 'month' || S.view === 'week' || S.view === 'day') S.cal = S.view;
@@ -138,6 +140,7 @@
     if (S.mode !== 'single' || side === S.side) return;
     S.side = side;
     closePop();
+    if (Z.k > 1) { setZoom(1, 0, 0); relayout(); }
     app.classList.toggle('side-L', side === 'L');
     app.classList.toggle('side-R', side === 'R');
     below.innerHTML = belowHtml();
@@ -249,8 +252,8 @@
   }
   // 窓は道具箱の左に、押したボタンの高さで出す(画面からはみ出さない)。位置は道具箱の中の長さで決める
   function place() {
-    const { el, btn } = pop, v = window.visualViewport;
-    const h = el.offsetHeight, H = v ? v.height * v.scale : innerHeight, D = dock.offsetHeight; // H: 画面の高さ。道具箱は画面の高さの真ん中
+    const { el, btn } = pop;
+    const h = el.offsetHeight, H = innerHeight, D = dock.offsetHeight; // H: 画面の高さ。道具箱は画面の高さの真ん中
     const by = btn.offsetTop + btn.offsetHeight / 2; // 道具箱の中での、ボタンの真ん中
     const min = 6 - (H - D) / 2, max = (H + D) / 2 - 6 - h;
     const top = Math.max(min, Math.min(by - h / 2, max));
@@ -292,14 +295,51 @@
     });
   }
 
-  // 道具箱: 指で拡大しても、見えている画面の右端に同じ大きさで出す(拡大の分だけ小さくして、見えている所へ動かす)
-  const dockScale = () => (window.visualViewport && visualViewport.scale > 1.01 ? visualViewport.scale : 1);
-  function fitDock() {
-    const v = window.visualViewport, k = dockScale();
-    if (k === 1) { dock.classList.remove('zoom'); dock.style.transform = ''; return; }
-    dock.classList.add('zoom');
-    const w = dock.offsetWidth, h = dock.offsetHeight;
-    dock.style.transform = `translate(${v.offsetLeft + v.width - w / k}px, ${v.offsetTop + (v.height - h / k) / 2}px) scale(${1 / k})`;
+  // 手帳の中の拡大(2本指で広げる・1本指で動かす)。ページだけを拡大し、見出し・月のつめ・道具箱はそのまま
+  // (iPhone の拡大は、画面の上と右の帯にページが出ないので使わない)
+  const Z = { k: 1, x: 0, y: 0 };
+  function setZoom(k, x, y) {
+    const W = zm.offsetWidth, H = zm.offsetHeight;
+    Z.k = Math.max(1, Math.min(5, k));
+    if (Z.k < 1.02) { Z.k = 1; x = 0; y = 0; }
+    Z.x = Math.min(0, Math.max(W - W * Z.k, x));
+    Z.y = Math.min(0, Math.max(H - H * Z.k, y));
+    zm.style.transform = Z.k === 1 ? '' : `translate(${Z.x}px, ${Z.y}px) scale(${Z.k})`;
+    app.classList.toggle('zoomed', Z.k > 1);
+  }
+  function bindPinch() {
+    const fingers = e => [...(e.touches || [])].filter(t => t.touchType !== 'stylus');
+    const geo = f => {
+      const v = vp.getBoundingClientRect();
+      return { mx: (f[0].clientX + f[1].clientX) / 2 - v.left, my: (f[0].clientY + f[1].clientY) / 2 - v.top, d: Math.max(1, Math.hypot(f[0].clientX - f[1].clientX, f[0].clientY - f[1].clientY)) };
+    };
+    vp.addEventListener('touchstart', e => {
+      const f = fingers(e);
+      if (f.length < 2) return;
+      e.preventDefault();
+      if (pinch) return;
+      const g = geo(f);
+      pinch = { k: Z.k, d: g.d, px: (g.mx - Z.x) / Z.k, py: (g.my - Z.y) / Z.k }; // 指の真ん中の下にあるページの点
+      T.ink.dropFinger();
+      closePop();
+    }, { passive: false });
+    vp.addEventListener('touchmove', e => {
+      if (!pinch) return;
+      e.preventDefault();
+      const f = fingers(e);
+      if (f.length < 2) return;
+      const g = geo(f), k = Math.max(1, Math.min(5, pinch.k * g.d / pinch.d));
+      setZoom(k, g.mx - pinch.px * k, g.my - pinch.py * k);
+    }, { passive: false });
+    const end = e => {
+      if (!pinch || fingers(e).length >= 2) return;
+      pinch = null;
+      T.app.suppressClick();
+      setZoom(Z.k, Z.x, Z.y);
+      relayout(); // 拡大した細かさで描きなおす
+    };
+    vp.addEventListener('touchend', end);
+    vp.addEventListener('touchcancel', end);
   }
 
   function step(dir) {
@@ -402,12 +442,24 @@
   function bindSwipe() {
     let sw = null;
     vp.addEventListener('pointerdown', e => {
-      if (S.mode !== 'single' || e.pointerType === 'pen' || T.app.penActive() || e.button > 0 || e.target.closest('[data-nodraw]')) return;
+      if (e.pointerType === 'pen' || T.app.penActive() || e.button > 0 || e.target.closest('[data-nodraw]') || pinch) return;
+      if (Z.k > 1) { sw = { pan: true, id: e.pointerId, x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, go: false }; return; } // 拡大中は動かす
+      if (S.mode !== 'single') return;
       sw = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), go: false };
     });
     vp.addEventListener('pointermove', e => {
       if (!sw || e.pointerId !== sw.id) return;
+      if (pinch) { sw = null; return; }
       const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+      if (sw.pan) {
+        if (!sw.go) {
+          if (Math.hypot(dx, dy) < 6) return;
+          sw.go = true;
+          try { vp.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ }
+        }
+        setZoom(Z.k, sw.zx + dx, sw.zy + dy);
+        return;
+      }
       if (!sw.go) {
         if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.4) {
           sw.go = true;
@@ -424,6 +476,7 @@
       sw = null;
       if (!s.go) return;
       T.app.suppressClick();
+      if (s.pan) { relayout(); return; }
       track.style.transition = '';
       track.style.transform = '';
       if (cancel) return;
@@ -448,8 +501,8 @@
     ttabs = app.querySelector('.ttabs');
     idx = app.querySelector('.idx');
     dock = document.getElementById('dock');
-    fitDock();
-    if (window.visualViewport) { visualViewport.addEventListener('resize', fitDock); visualViewport.addEventListener('scroll', fitDock); }
+    zm = app.querySelector('.zm');
+    document.addEventListener('gesturestart', e => e.preventDefault()); // iPhone の拡大を止める(手帳の中で拡大する)
     S.date = T.today();
     await T.store.init();
     await T.data.load();
@@ -466,6 +519,7 @@
     ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, e => touching.delete(e.pointerId), true));
     document.addEventListener('click', onClick, true);
     bindSwipe();
+    bindPinch();
     let rt, zt, size = screenSize().join('x');
     addEventListener('resize', () => {
       clearTimeout(rt);
@@ -473,6 +527,7 @@
         const now = screenSize().join('x');
         if (now === size) return; // 指で拡大しただけ(画面の大きさは同じ)
         size = now;
+        setZoom(1, 0, 0);
         const m = detectMode();
         if (m !== S.mode) { S.mode = m; S.side = 'L'; T.sheets.close(); }
         render();
