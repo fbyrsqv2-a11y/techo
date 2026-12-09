@@ -274,7 +274,9 @@ T.sheets = (function () {
     const g = { url: '', msg: '', busy: false, adding: false, armed: '' };
     const html = () => hd('SETTINGS', '設定') + googleHtml(g) +
       `<div class="set">${chk('sh-finger', st.fingerDraw, 'メモのページで指でも書く')}<p class="note-txt">Apple Pencil を使うときはオフがおすすめです(指はページめくりなどの操作だけになります)。</p></div>` +
-      `<div class="set">${chk('sh-cover', T.app.coverOn(), '開いたときに表紙を出す')}</div>` +
+      `<div class="set">${chk('sh-cover', T.app.coverOn(), '開いたときに表紙を出す')}<p class="note-txt">表紙の画像: ${T.app.coverImage() ? '選んだ画像(見開きの裏表紙から表表紙にまたがって出ます)' : 'なし(黒い布の表紙)'}</p>` +
+        `<div class="row2"><button class="btn" data-act="sh-cimg"><span class="jp jpc">画像を選ぶ</span></button>${T.app.coverImage() ? '<button class="btn" data-act="sh-cimg-off"><span class="jp jpc">画像を外す</span></button>' : ''}</div>` +
+        `<input type="file" name="cimg" accept="image/*" hidden></div>` +
       `<div class="set"><div class="k2 jp">サンプル</div>` + (st.sample
         ? `<button class="btn wide${armed ? ' warn' : ''}" data-act="sh-sample-off"><span class="jp jpc">${armed ? 'もう一度押すと消します' : 'サンプルの予定とやることを消す'}</span></button>`
         : `<button class="btn wide" data-act="sh-sample-on"><span class="jp jpc">サンプルを表示する</span></button>`) + `</div>` +
@@ -321,6 +323,8 @@ T.sheets = (function () {
         T.toast((ac ? ac.label + ' と' : '') + 'つなぐのをやめました');
       } else if (a === 'sh-finger') { st.fingerDraw = !st.fingerDraw; T.data.saveSettings(); redraw(); }
       else if (a === 'sh-cover') { T.app.setCover(!T.app.coverOn()); redraw(); }
+      else if (a === 'sh-cimg') el.querySelector('[name=cimg]').click();
+      else if (a === 'sh-cimg-off') { await T.app.setCoverImage(''); redraw(); T.toast('表紙の画像を外しました'); }
       else if (a === 'sh-sample-off') {
         if (!armed) { armed = true; redraw(); return; }
         T.data.setSample(false); armed = false; redraw(); T.app.render(); T.toast('サンプルを消しました');
@@ -339,7 +343,20 @@ T.sheets = (function () {
     };
     const off = T.google.onChange(() => { if (cur && cur.el === el) redraw(); }); // 読み込みの状態が変わったら描きなおす
     el = open(html(), { side: 'R', label: '設定', onAct, onClose: off });
-    el.addEventListener('change', e => { if (e.target.name === 'file' && e.target.files[0]) { pending = e.target.files[0]; redraw(); } });
+    el.addEventListener('change', async e => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      if (e.target.name === 'file') { pending = f; redraw(); }
+      else if (e.target.name === 'cimg') {
+        if (!T.pics.isImage(f)) { T.toast('画像のファイルを選んでください'); return; }
+        try {
+          const { url } = await T.pics.shrink(f, 2400);
+          await T.app.setCoverImage(url);
+          T.toast('表紙の画像にしました(次に開いたときの表紙に出ます)', 3000);
+        } catch (err) { T.toast('この画像は読み込めませんでした'); }
+        if (cur && cur.el === el) redraw();
+      }
+    });
     el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.name === 'gurl') { e.preventDefault(); connect(); } });
   }
 

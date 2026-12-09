@@ -24,22 +24,90 @@
       return x - r.left < 24 || r.right - x < 24;
     },
     coverOn() { try { return localStorage.getItem(COVER) !== 'off'; } catch (e) { return true; } },
+    coverImage() { return T.store.peek('coverImg') || ''; },
+    async setCoverImage(url) { T.store.set('coverImg', url || undefined); await useCoverImage(url); },
     setCover(on) { try { if (on) localStorage.removeItem(COVER); else localStorage.setItem(COVER, 'off'); } catch (e) { /* 保存できなくても動く */ } }
   };
 
-  // 表紙: アプリを開いたときに出して、タップで開く
+  // 表紙: アプリを開いたときに出す。タップか、指で左へめくると開く(表表紙が背を軸にめくれる)
+  let coverImg = null; // 表紙の画像 { url, im }
   function setupCover() {
     const cv = document.getElementById('cover');
     if (!cv) return;
     if (!T.app.coverOn()) { cv.remove(); return; }
-    cv.querySelector('.cv-y').textContent = T.today().slice(0, 4);
-    const open = () => {
-      if (cv.classList.contains('open')) return;
-      cv.classList.add('open');
-      setTimeout(() => cv.remove(), 650);
+    const y = T.today().slice(0, 4);
+    cv.querySelectorAll('.cv-y, .cv-y2').forEach(e => { e.textContent = y; });
+    const front = cv.querySelector('.front'), rest = [...cv.querySelectorAll('.back, .spine')];
+    let opened = false, dragEnd = -1e9, d = null;
+    const show = p => { // p: めくれた割合(0〜1)
+      front.style.transform = p ? `rotateY(${-180 * p}deg)` : '';
+      rest.forEach(e => { e.style.opacity = p ? String(1 - p) : ''; });
     };
-    cv.addEventListener('click', open);
+    const open = () => {
+      if (opened) return;
+      opened = true;
+      cv.classList.remove('drag');
+      show(0);
+      cv.classList.add('open');
+      setTimeout(() => { cv.classList.add('gone'); setTimeout(() => cv.remove(), 280); }, 600);
+    };
+    T.app.openCover = open;
+    cv.addEventListener('click', () => { if (performance.now() - dragEnd > 350) open(); });
     cv.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    cv.addEventListener('pointerdown', e => { if (!opened && !d) d = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), p: 0, go: false }; });
+    cv.addEventListener('pointermove', e => {
+      if (!d || e.pointerId !== d.id) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (!d.go) {
+        if (dx < -10 && -dx > Math.abs(dy) * 1.2) {
+          d.go = true;
+          cv.classList.add('drag');
+          try { cv.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ }
+        } else return;
+      }
+      d.p = Math.max(0, Math.min(1, -dx / Math.max(1, front.offsetWidth)));
+      d.v = dx / Math.max(1, performance.now() - d.t);
+      show(d.p);
+    });
+    const end = (e, cancel) => {
+      if (!d || e.pointerId !== d.id) return;
+      const s = d;
+      d = null;
+      if (!s.go) return;
+      dragEnd = performance.now();
+      if (!cancel && (s.p > 0.3 || s.v < -0.4)) { open(); return; }
+      cv.classList.remove('drag');
+      show(0);
+    };
+    cv.addEventListener('pointerup', e => end(e, false));
+    cv.addEventListener('pointercancel', e => end(e, true));
+    addEventListener('resize', placeCoverImage);
+  }
+  // 表紙の画像: 1枚を裏表紙・背・表表紙にまたがって出す(閉じた画面でも見開きと同じ割合で、右側が表表紙)
+  function placeCoverImage() {
+    const cv = document.getElementById('cover');
+    if (!cv) return;
+    const parts = [cv.querySelector('.back'), cv.querySelector('.spine'), cv.querySelector('.front .fr')];
+    cv.classList.toggle('img', !!coverImg);
+    if (!coverImg) { parts.forEach(e => { e.style.backgroundImage = e.style.backgroundSize = e.style.backgroundPosition = ''; }); return; }
+    const fw = parts[2].offsetWidth, sw = parts[1].offsetWidth, H = parts[2].offsetHeight, VW = fw * 2 + sw;
+    const { im, url } = coverImg, k = Math.max(VW / im.naturalWidth, H / im.naturalHeight);
+    const w = im.naturalWidth * k, h = im.naturalHeight * k, ox = (VW - w) / 2, oy = (H - h) / 2;
+    [0, fw, fw + sw].forEach((off, i) => {
+      const e = parts[i].style;
+      e.backgroundImage = `url("${url}")`;
+      e.backgroundSize = `${w}px ${h}px`;
+      e.backgroundPosition = `${ox - off}px ${oy}px`;
+    });
+  }
+  function useCoverImage(url) {
+    if (!url) { coverImg = null; placeCoverImage(); return Promise.resolve(); }
+    return new Promise(res => {
+      const im = new Image();
+      im.onload = () => { coverImg = { url, im }; placeCoverImage(); res(); };
+      im.onerror = () => { coverImg = null; placeCoverImage(); res(); };
+      im.src = url;
+    });
   }
 
   // はじめて Apple Pencil を使ったら、指は操作だけにする
@@ -253,6 +321,11 @@
   // 窓は道具箱の左に、押したボタンの高さで出す(画面からはみ出さない)。位置は道具箱の中の長さで決める
   function place() {
     const { el, btn } = pop;
+    if (S.mode === 'spread') { // 見開き: 道具箱は上の横並び → 窓はボタンの下、道具箱の右端にそろえる
+      el.style.top = '';
+      el.style.setProperty('--ax', (btn.offsetLeft + btn.offsetWidth / 2 - (dock.offsetWidth - el.offsetWidth) - 6) + 'px');
+      return;
+    }
     const h = el.offsetHeight, H = innerHeight, D = dock.offsetHeight; // H: 画面の高さ。道具箱は画面の高さの真ん中
     const by = btn.offsetTop + btn.offsetHeight / 2; // 道具箱の中での、ボタンの真ん中
     const min = 6 - (H - D) / 2, max = (H + D) / 2 - 6 - h;
@@ -342,17 +415,22 @@
     vp.addEventListener('touchcancel', end);
   }
 
-  function step(dir) {
+  // 前・次の日付(月・週・日・年)
+  function stepped(dir) {
     if (S.view === 'month') {
-      let d = T.addMonths(S.date, dir);
-      if (d.slice(0, 7) === T.today().slice(0, 7)) d = T.today();
-      S.date = d;
-    } else if (S.view === 'week') S.date = T.addDays(S.date, 7 * dir);
-    else if (S.view === 'day') S.date = T.addDays(S.date, dir);
-    else if (S.view === 'year') { // 今年なら今日、ほかの年は1月1日
-      const y = String(+S.date.slice(0, 4) + dir);
-      S.date = y === T.today().slice(0, 4) ? T.today() : y + '-01-01';
+      const d = T.addMonths(S.date, dir);
+      return d.slice(0, 7) === T.today().slice(0, 7) ? T.today() : d;
     }
+    if (S.view === 'week') return T.addDays(S.date, 7 * dir);
+    if (S.view === 'day') return T.addDays(S.date, dir);
+    if (S.view === 'year') { // 今年なら今日、ほかの年は1月1日
+      const y = String(+S.date.slice(0, 4) + dir);
+      return y === T.today().slice(0, 4) ? T.today() : y + '-01-01';
+    }
+    return S.date;
+  }
+  function step(dir) {
+    S.date = stepped(dir);
     render();
   }
 
@@ -438,18 +516,118 @@
     }
   }
 
-  // 閉じた画面: 指で横にめくる
+  /* ---------- 指でめくる ----------
+     見開き: 左へ = 次(週・月・日・年、ToDo はメモ帳の次のページ)。右のページが背を軸にめくれて、裏に次の左ページが見える
+     閉じた画面: 左のページ → 右のページ → 次の左のページ … と続けてめくる
+     めくる前と後のページを写しとって(手書きのキャンバスも)、その写しを動かす。手を離したとき 3 割より手前なら戻す */
+  function target(dir) {
+    const single = S.mode === 'single';
+    if (single && dir > 0 && S.side === 'L') return { side: 'R' };
+    if (single && dir < 0 && S.side === 'R') return { side: 'L' };
+    if (S.view === 'todo') {
+      const m = S.memo + dir;
+      return single && dir < 0 ? null : (m < 0 || m >= T.data.memos.length ? null : { memo: m });
+    }
+    return single ? { date: stepped(dir), side: dir > 0 ? 'L' : 'R' } : { date: stepped(dir) };
+  }
+  function snap(pg) {
+    const c = pg.cloneNode(true), src = pg.querySelectorAll('canvas'), dst = c.querySelectorAll('canvas');
+    src.forEach((cv, i) => { try { if (cv.width && cv.height) dst[i].getContext('2d').drawImage(cv, 0, 0); } catch (e) { /* 写せなくても動く */ } });
+    c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+    c.classList.add('snap');
+    return c;
+  }
+  let tn = null;
+  async function turnBegin(dir, tg) {
+    if (tn || Z.k > 1) return null;
+    const to = target(dir);
+    if (!to) return null;
+    const single = S.mode === 'single', from = { view: S.view, date: S.date, side: S.side, memo: S.memo };
+    closePop();
+    const vr = vp.getBoundingClientRect();
+    const box = el => { const r = el.getBoundingClientRect(); return [r.left - vr.left, r.top - vr.top, r.width, r.height]; };
+    const lay = document.createElement('div');
+    lay.className = 'turnl';
+    const put = (cls, b, kids = []) => {
+      const e = document.createElement('div');
+      e.className = cls;
+      Object.assign(e.style, { left: b[0] + 'px', top: b[1] + 'px', width: b[2] + 'px', height: b[3] + 'px' });
+      e.append(...kids);
+      lay.append(e);
+      return e;
+    };
+    const face = (cls, kid) => {
+      const f = document.createElement('div');
+      f.className = 'face ' + cls;
+      if (kid) f.append(kid);
+      const lt = document.createElement('i');
+      lt.className = 'lt';
+      f.append(lt);
+      return f;
+    };
+    let sheet, shade, a0, a1, front, back;
+    if (!single) {
+      const bL = box(pgL), bR = box(pgR);
+      if (dir > 0) { put('tstat', bL, [snap(pgL)]); shade = put('tshade thl', bR); sheet = put('tsheet thl', bR, [front = face('fr', snap(pgR)), back = face('bk')]); a0 = 0; a1 = -180; }
+      else { put('tstat', bR, [snap(pgR)]); shade = put('tshade thr', bL); sheet = put('tsheet thr', bL, [front = face('fr', snap(pgL)), back = face('bk')]); a0 = 0; a1 = 180; }
+    } else {
+      const P = T.app.page(), b = box(P);
+      if (dir > 0) { shade = put('tshade thl', b); sheet = put('tsheet thl', b, [front = face('fr', snap(P)), back = face('bk blank')]); a0 = 0; a1 = -180; }
+      else { put('tstat', b, [snap(P)]); shade = put('tshade thl', b); sheet = put('tsheet thl', b, [front = face('fr'), back = face('bk blank')]); a0 = -180; a1 = 0; }
+    }
+    vp.append(lay);
+    vp.classList.add('turning');
+    // 指の下の部分(行・つめ)は描きなおすと消えて、指の続きが届かなくなる → めくり終わるまで見えない所に残す
+    const hold = document.createElement('div');
+    hold.className = 'turnhold';
+    const box0 = tg && [bodyL, bodyR, idx, ttabs].find(b => b.contains(tg));
+    if (box0) { hold.append(...box0.childNodes); vp.append(hold); }
+    const t = tn = { dir, from, lay, hold, sheet, shade, a0, a1, p: 0, ready: false };
+    turnShow(t, 0);
+    Object.assign(S, to);
+    await render();
+    if (!single) back.prepend(snap(dir > 0 ? pgL : pgR)); // 裏 = めくった先のページ
+    else if (dir < 0) front.prepend(snap(T.app.page()));
+    t.ready = true;
+    return t;
+  }
+  function turnShow(t, p) {
+    t.p = p;
+    const a = t.a0 + (t.a1 - t.a0) * p;
+    t.sheet.style.transform = `rotateY(${a}deg)`;
+    t.lay.style.setProperty('--lift', Math.abs(Math.sin(a * Math.PI / 180)).toFixed(3)); // 立ち上がるほど暗く
+    t.shade.style.opacity = (0.5 * (1 - Math.abs(a) / 180)).toFixed(3); // めくれていくページの下の影
+  }
+  async function turnEnd(commit) {
+    const t = tn;
+    if (!t || t.ending) return;
+    t.ending = true;
+    while (!t.ready) await new Promise(r => setTimeout(r, 16));
+    const to = commit ? 1 : 0, ms = Math.round(160 + 340 * Math.abs(to - t.p));
+    t.lay.style.setProperty('--ms', ms + 'ms');
+    t.lay.classList.add('anim');
+    t.lay.offsetWidth; // 動きを付けてから動かす
+    turnShow(t, to);
+    await new Promise(r => setTimeout(r, ms + 30));
+    if (!commit) { Object.assign(S, t.from); await render(); }
+    t.lay.remove();
+    t.hold.remove();
+    vp.classList.remove('turning');
+    tn = null;
+  }
+  T.app.turn = async dir => { if (await turnBegin(dir)) await turnEnd(true); }; // ボタンなどから(テストでも使う)
+
   function bindSwipe() {
     let sw = null;
     vp.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'pen' || T.app.penActive() || e.button > 0 || e.target.closest('[data-nodraw]') || pinch) return;
+      if (tn && !tn.ending && (!sw || sw.id !== e.pointerId)) { sw = null; turnEnd(tn.p > 0.5); return; } // 離した知らせが届かなかっためくりを片づける
+      if (e.pointerType === 'pen' || T.app.penActive() || e.button > 0 || e.target.closest('[data-nodraw], .pic') || pinch || tn) return;
       if (Z.k > 1) { sw = { pan: true, id: e.pointerId, x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, go: false }; return; } // 拡大中は動かす
-      if (S.mode !== 'single') return;
-      sw = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), go: false };
+      sw = { id: e.pointerId, tg: e.target, x: e.clientX, y: e.clientY, t: performance.now(), go: false };
     });
     vp.addEventListener('pointermove', e => {
       if (!sw || e.pointerId !== sw.id) return;
-      if (pinch) { sw = null; return; }
+      if (pinch) { if (sw.go && !sw.pan) turnEnd(false); sw = null; return; }
       const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
       if (sw.pan) {
         if (!sw.go) {
@@ -463,26 +641,27 @@
       if (!sw.go) {
         if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.4) {
           sw.go = true;
+          sw.dir = dx < 0 ? 1 : -1;
           try { vp.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ }
-          track.style.transition = 'none';
+          sw.turn = turnBegin(sw.dir, sw.tg);
+          sw.w = (S.mode === 'single' ? vp.clientWidth : pgR.offsetWidth * 1.3);
         } else if (Math.abs(dy) > 14) { sw = null; return; } else return;
       }
-      const W = vp.clientWidth, base = S.side === 'L' ? 0 : -W;
-      track.style.transform = `translateX(${Math.max(-W - 30, Math.min(30, base + dx))}px)`;
+      const p = Math.max(0, Math.min(1, -dx * sw.dir / sw.w));
+      const now = performance.now();
+      sw.v = (p - (sw.lp || 0)) / Math.max(1, now - (sw.lt || sw.t));
+      sw.lp = p; sw.lt = now;
+      if (tn && !tn.ending) turnShow(tn, p);
     });
-    const end = (e, cancel) => {
+    const end = async (e, cancel) => {
       if (!sw || e.pointerId !== sw.id) return;
       const s = sw;
       sw = null;
       if (!s.go) return;
       T.app.suppressClick();
       if (s.pan) { relayout(); return; }
-      track.style.transition = '';
-      track.style.transform = '';
-      if (cancel) return;
-      const dx = e.clientX - s.x, W = vp.clientWidth, v = dx / Math.max(1, performance.now() - s.t);
-      if (S.side === 'L' && (dx < -W * 0.2 || v < -0.5)) flip('R');
-      else if (S.side === 'R' && (dx > W * 0.2 || v > 0.5)) flip('L');
+      if (!(await s.turn)) return; // めくれない(メモ帳の最初・最後のページなど)
+      turnEnd(!cancel && (s.lp > 0.3 || s.v > 0.0015));
     };
     vp.addEventListener('pointerup', e => end(e, false));
     vp.addEventListener('pointercancel', e => end(e, true));
@@ -507,6 +686,7 @@
     await T.store.init();
     await T.data.load();
     await T.google.load();
+    useCoverImage(await T.store.get('coverImg', ''));
     S.mode = detectMode();
     layerL = new T.ink.Layer(pgL);
     layerR = new T.ink.Layer(pgR);

@@ -44,6 +44,13 @@ p { margin: 0; }
   display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0;
 }
 .dock .tool { width: 44px; height: 44px; }
+/* 見開き: 道具箱は上のつめの並びの右(右の列をなくして、ページを広げる) */
+#app.spread { padding-right: env(safe-area-inset-right); }
+#app.spread + .dock { top: calc(env(safe-area-inset-top) + 1px); right: calc(env(safe-area-inset-right) + 38px); transform: none; width: auto; flex-direction: row; gap: 2px; padding: 0; }
+#app.spread + .dock .tool { width: 40px; height: 32px; border-radius: 8px; }
+#app.spread + .dock .tool .swc { width: 18px; height: 18px; }
+#app.spread + .dock .pp { right: 0; top: calc(100% + 8px); }
+#app.spread + .dock .pp::before { right: auto; left: var(--ax, 20px); top: -6px; transform: rotate(-45deg); }
 .vp { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .zm { position: absolute; inset: 0; transform-origin: 0 0; } /* 2本指で拡大する所(ページだけ) */
 .track { position: absolute; inset: 0; display: flex; }
@@ -56,6 +63,27 @@ p { margin: 0; }
 canvas.ink { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; mix-blend-mode: multiply; } /* マーカーが字の下に透けて見えるように */
 .erc { position: absolute; z-index: 5; border-radius: 50%; border: 1.5px solid rgba(30, 30, 30, .75); background: rgba(255, 255, 255, .35); box-shadow: 0 0 0 1px rgba(255, 255, 255, .8); pointer-events: none; }
 .fold, .below { display: none; }
+/* 指でめくる: ページの写しを背を軸に回す */
+.vp.turning .track { transition: none !important; }
+.turnhold { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none; } /* めくる間、指の下にあった部分を残しておく所 */
+.turnl { position: absolute; inset: 0; z-index: 6; pointer-events: none; perspective: 2200px; }
+.turnl > div { position: absolute; }
+.turnl .snap { position: absolute !important; left: 0; top: 0; width: 100% !important; height: 100%; margin: 0; transform: none !important; }
+.turnl .tsheet { transform-style: preserve-3d; }
+.turnl .tsheet.thl { transform-origin: left center; }
+.turnl .tsheet.thr { transform-origin: right center; }
+.turnl .face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: var(--paper); }
+.turnl .face.bk { transform: rotateY(180deg); }
+.turnl .face.blank { background-image: var(--dots), var(--grain); background-size: 16px 16px, 180px 180px; background-position: 8px 8px, 0 0; }
+/* めくれる紙: 背の側が暗く、立ち上がるほど全体も暗い。紙のふくらみの光 */
+.turnl .lt { position: absolute; inset: 0; z-index: 9; pointer-events: none; opacity: var(--lift, 0); }
+.turnl .thl .fr .lt, .turnl .thr .bk .lt { background: linear-gradient(90deg, rgba(0, 0, 0, .32), rgba(0, 0, 0, .06) 35%, rgba(255, 255, 255, .14) 72%, rgba(0, 0, 0, .1)); }
+.turnl .thr .fr .lt, .turnl .thl .bk .lt { background: linear-gradient(270deg, rgba(0, 0, 0, .32), rgba(0, 0, 0, .06) 35%, rgba(255, 255, 255, .14) 72%, rgba(0, 0, 0, .1)); }
+.turnl .tshade.thl { background: linear-gradient(90deg, rgba(0, 0, 0, .45), rgba(0, 0, 0, 0) 60%); }
+.turnl .tshade.thr { background: linear-gradient(270deg, rgba(0, 0, 0, .45), rgba(0, 0, 0, 0) 60%); }
+.turnl.anim .tsheet { transition: transform var(--ms, .4s) cubic-bezier(.3, .1, .3, 1); }
+.turnl.anim .tshade, .turnl.anim .lt { transition: opacity var(--ms, .4s); }
+@media (prefers-reduced-motion: reduce) { .turnl.anim .tsheet { transition: none; } }
 
 /* 開いた画面 = 見開き(上に見出しのつめ、右に月のつめの場所をあける) */
 .spread .track { padding: 34px 38px 6px 10px; }
@@ -323,37 +351,46 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .pp .ft .btn { flex: 1; height: 38px; }
 .pp .pv { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; border: 1px solid var(--rule); }
 
-/* ---------- 表紙(黒い布張り + 赤いゴムバンド) ---------- */
-.cover {
-  position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  padding: calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 14px);
-  background: var(--desk); cursor: pointer; touch-action: none; perspective: 1800px; transition: background-color .5s;
-}
-.book {
-  position: relative; flex: 0 1 auto; min-height: 0; height: min(590px, calc(100% - 40px)); aspect-ratio: 470 / 590; max-width: 100%;
-  border-radius: 3px 9px 9px 3px; overflow: hidden; box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 18px 36px rgba(0, 0, 0, .2);
-  background-color: #232220;
+/* ---------- 表紙(黒い布張り + 赤いゴムバンド)。見開き = 裏表紙・背表紙・表表紙で画面いっぱい ---------- */
+.cover { position: fixed; inset: 0; z-index: 40; cursor: pointer; touch-action: none; perspective: 2400px; background: transparent; }
+.bk2 { position: absolute; inset: 0; display: flex; transform-style: preserve-3d; }
+.cvp { position: relative; overflow: hidden; background-color: #232220; background-repeat: no-repeat; transition: opacity .5s; }
+.cloth, .cvp.back, .cvp.spine, .front .fr {
   background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, .03) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px);
-  transform-origin: left center; transition: transform .55s cubic-bezier(.4, 0, .2, 1), opacity .55s;
 }
-.book::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 18px; z-index: 2; background: linear-gradient(90deg, rgba(0, 0, 0, .28), rgba(0, 0, 0, .05) 70%, rgba(255, 255, 255, .06)); }
-.cv-in { position: absolute; inset: 0; padding: 44px 44px 40px 52px; display: flex; flex-direction: column; }
-.cv-y { font-family: var(--mono); font-weight: 300; font-size: 128px; line-height: .85; letter-spacing: -.01em; color: #2C2B28; text-shadow: 0 1px 0 rgba(255, 255, 255, .07), 0 -1px 1px rgba(0, 0, 0, .7); }
+.cvp.back, .cvp.front { flex: 1; }
+.cvp.front { overflow: visible; background: none; transform-origin: left center; transform-style: preserve-3d; transition: transform .6s cubic-bezier(.4, 0, .2, 1); }
+.front .face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; background-color: #232220; background-repeat: no-repeat; }
+.front .ep { transform: rotateY(180deg); background: var(--paper); box-shadow: inset -18px 0 24px -12px rgba(0, 0, 0, .25); } /* 表紙の裏(見返し) */
+/* 背表紙: 平らな帯。表紙より少しだけ濃く、境に細い線(ミニマル) */
+.cvp.spine { flex: 0 0 34px; display: flex; align-items: center; justify-content: center; background-color: #1c1b19; box-shadow: inset 1px 0 0 rgba(255, 255, 255, .05), inset -1px 0 0 rgba(255, 255, 255, .05); }
+.sp-t { position: relative; z-index: 1; writing-mode: vertical-rl; font-size: 11px; letter-spacing: .3em; color: #8E897F; white-space: nowrap; }
+.bmark { position: absolute; left: 40px; bottom: 34px; font-size: 11px; letter-spacing: .3em; color: #57534c; }
+.cv-in { position: absolute; inset: 0; padding: 52px 56px 44px 60px; display: flex; flex-direction: column; }
+.cv-y { font-family: var(--mono); font-weight: 300; font-size: 150px; line-height: .85; letter-spacing: -.01em; color: #2C2B28; text-shadow: 0 1px 0 rgba(255, 255, 255, .07), 0 -1px 1px rgba(0, 0, 0, .7); }
 .cv-sub { margin-top: 16px; font-family: var(--mono); font-weight: 500; font-size: 13px; letter-spacing: .22em; color: #8E897F; }
 .cv-foot { margin-top: auto; }
 .cv-name { font-size: 15px; letter-spacing: .3em; color: #8E897F; }
-.band { position: absolute; right: 52px; top: 0; bottom: 0; width: 13px; z-index: 3; background: linear-gradient(90deg, #7E2416, #C23B26 35%, #B43724 70%, #7E2416); box-shadow: 2px 0 3px rgba(0, 0, 0, .45), -1px 0 2px rgba(0, 0, 0, .3); }
-.cv-hint { flex-shrink: 0; font-size: 12px; color: var(--g2); letter-spacing: .04em; transition: opacity .3s; }
-.cover.open { background-color: transparent; pointer-events: none; }
-.cover.open .book { transform: rotateY(-100deg); opacity: 0; }
-.cover.open .cv-hint { opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .cover.open .book { transform: none; } }
-/* 縦長(閉じた画面): 本を画面いっぱいに */
+.band { position: absolute; right: 64px; top: 0; bottom: 0; width: 14px; z-index: 3; background: linear-gradient(90deg, #7E2416, #C23B26 35%, #B43724 70%, #7E2416); box-shadow: 2px 0 3px rgba(0, 0, 0, .45), -1px 0 2px rgba(0, 0, 0, .3); }
+.cv-hint { position: absolute; right: 18px; bottom: 14px; z-index: 4; font-size: 12px; color: rgba(255, 255, 255, .55); letter-spacing: .04em; transition: opacity .3s; }
+/* 画像の表紙: 1枚の画像を裏表紙・背・表表紙にまたがって出す(位置は JS で合わせる)。字は消して、ゴムバンドは残す */
+.cover.img .cv-in, .cover.img .bmark, .cover.img .sp-t { display: none; }
+.cover.img .cv-hint { text-shadow: 0 1px 2px rgba(0, 0, 0, .6); color: rgba(255, 255, 255, .8); }
+/* 開く: 表表紙が背を軸に左へめくれる。裏表紙と背は消える */
+.cover.open { pointer-events: none; }
+.cover.open .front { transform: rotateY(-180deg); }
+.cover.open .back, .cover.open .spine { opacity: 0; }
+.cover.gone { opacity: 0; transition: opacity .25s; }
+.cover.drag .front, .cover.drag .cvp { transition: none; }
+@media (prefers-reduced-motion: reduce) { .cover.open .front { transform: none; opacity: 0; } }
+/* 閉じた画面(縦): 表表紙だけを画面いっぱい。左に背のきわを少し */
 @media (orientation: portrait) and (max-width: 999px) {
-  .cover { gap: 10px; }
-  .book { flex: 1; width: 100%; height: auto; aspect-ratio: auto; }
-  .cv-in { padding: 36px 30px 30px 40px; }
+  .cvp.back { display: none; }
+  .cvp.spine { flex-basis: 14px; }
+  .sp-t { display: none; }
+  .cv-in { padding: 36px 30px 30px 34px; }
   .cv-y { font-size: 104px; }
+  .band { right: 48px; }
 }
 
 /* ---------- 入力のカード ---------- */

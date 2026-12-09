@@ -81,12 +81,12 @@ T.pics = (function () {
     }
   }
 
-  // 画像を縮めて JPEG にする(長い辺 1600px まで。透明な部分は白)
-  function shrink(file) {
+  // 画像を縮めて JPEG にする(長い辺 1600px まで。透明な部分は白)。表紙は max を大きく
+  function shrink(file, max = MAX) {
     return new Promise((res, rej) => {
       const u = URL.createObjectURL(file), im = new Image();
       im.onload = () => {
-        const k = Math.min(1, MAX / Math.max(im.naturalWidth, im.naturalHeight));
+        const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
         const w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
         const c = document.createElement('canvas');
         c.width = w; c.height = h;
@@ -264,5 +264,5 @@ T.pics = (function () {
   document.addEventListener('dragover', dragover);
   document.addEventListener('drop', drop);
 
-  return { preload, render, renderAll, purge, pick, del, add, deselect };
+  return { preload, render, renderAll, purge, pick, del, add, deselect, shrink, isImage };
 })();
