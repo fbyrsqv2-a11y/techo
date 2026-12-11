@@ -541,7 +541,7 @@
     return c;
   }
   let tn = null;
-  async function turnBegin(dir, tg) {
+  async function turnBegin(dir, tg, y0) {
     if (tn || Z.k > 1) return null;
     const to = target(dir);
     if (!to) return null;
@@ -563,33 +563,41 @@
       const f = document.createElement('div');
       f.className = 'face ' + cls;
       if (kid) f.append(kid);
-      const lt = document.createElement('i');
-      lt.className = 'lt';
-      f.append(lt);
       return f;
     };
-    let sheet, shade, a0, a1, front, back;
+    const bd = cls => { const e = document.createElement('i'); e.className = 'tbd ' + cls; return e; }; // 折り目に沿った影・光
     // 月の見開き: 1枚のページの左半分・右半分を、それぞれ見開きの片ページとして写す
     const half = side => { const c = snap(pgL), w = pgL.offsetWidth; c.style.setProperty('width', w + 'px', 'important'); c.style.left = (side === 'R' ? -w / 2 : 0) + 'px'; return c; };
     const sL = () => wide ? half('L') : snap(pgL), sR = () => wide ? half('R') : snap(pgR);
+    let b, front, back, flip = false, rev = false;
     if (!single) {
       let bL = box(pgL), bR = box(pgR);
       if (wide) { const w = bL[2] / 2; bR = [bL[0] + w, bL[1], w, bL[3]]; bL = [bL[0], bL[1], w, bL[3]]; }
-      if (dir > 0) { put('tstat', bL, [sL()]); shade = put('tshade thl', bR); sheet = put('tsheet thl', bR, [front = face('fr', sR()), back = face('bk')]); a0 = 0; a1 = -180; }
-      else { put('tstat', bR, [sR()]); shade = put('tshade thr', bL); sheet = put('tsheet thr', bL, [front = face('fr', sL()), back = face('bk')]); a0 = 0; a1 = 180; }
+      if (dir > 0) { put('tstat', bL, [sL()]); b = bR; front = face('fr', sR()); back = face('bk'); }
+      else { put('tstat', bR, [sR()]); b = bL; front = face('fr', sL()); back = face('bk'); flip = true; } // 左のページは背が右
     } else {
-      const P = T.app.page(), b = box(P);
-      if (dir > 0) { shade = put('tshade thl', b); sheet = put('tsheet thl', b, [front = face('fr', snap(P)), back = face('bk blank')]); a0 = 0; a1 = -180; }
-      else { put('tstat', b, [snap(P)]); shade = put('tshade thl', b); sheet = put('tsheet thl', b, [front = face('fr'), back = face('bk blank')]); a0 = -180; a1 = 0; }
+      const P = T.app.page();
+      b = box(P);
+      if (dir > 0) { front = face('fr', snap(P)); back = face('bk blank'); }
+      else { put('tstat', b, [snap(P)]); front = face('fr'); back = face('bk blank'); rev = true; } // 前のページが左から戻ってくる
     }
+    const shade = put('tshade', b, [bd('us')]);
+    front.append(bd('fs'));
+    back.append(bd('bs'));
+    const flap = document.createElement('div');
+    flap.className = 'flap';
+    flap.append(back);
+    put('tsheet', b, [front, flap]);
     vp.append(lay);
     vp.classList.add('turning');
     // 指の下の部分(行・つめ)は描きなおすと消えて、指の続きが届かなくなる → めくり終わるまで見えない所に残す
     const hold = document.createElement('div');
     hold.className = 'turnhold';
-    const box0 = tg && [bodyL, bodyR, idx, ttabs].find(b => b.contains(tg));
+    const box0 = tg && [bodyL, bodyR, idx, ttabs].find(x => x.contains(tg));
     if (box0) { hold.append(...box0.childNodes); vp.append(hold); }
-    const t = tn = { dir, from, lay, hold, sheet, shade, a0, a1, p: 0, ready: false };
+    // つまむ角: ページの上の方をさわったら上の角、それ以外は下の角
+    const cy = y0 !== undefined && (y0 - vr.top - b[1]) / b[3] < 0.35 ? 0 : b[3];
+    const t = tn = { dir, from, lay, hold, shade, front, back, W: b[2], H: b[3], flip, rev, cy, dy: 0, p: 0, ready: false };
     turnShow(t, 0);
     Object.assign(S, to);
     await render();
@@ -598,24 +606,83 @@
     t.ready = true;
     return t;
   }
+  /* 紙のめくり: つまんだ角 C が指について F まで動く。C と F の真ん中を通る線で紙が折れ返る
+     ・折れ線より角の側は表から消え、裏(めくった先のページ)が折れ線で裏返って重なる
+     ・角は少し持ち上がって(斜めに折れて)から、最後は平らに下りる。背の側は折らない */
+  const RECT = (W, H) => [[0, 0], [W, 0], [W, H], [0, H]];
+  function cut(poly, M, n, sg) { // 折れ線のどちらか側だけを残す
+    const out = [], f = q => sg * ((q[0] - M[0]) * n[0] + (q[1] - M[1]) * n[1]);
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], c = poly[(i + 1) % poly.length], fa = f(a), fc = f(c);
+      if (fa >= 0) out.push(a);
+      if ((fa >= 0) !== (fc >= 0)) { const k = fa / (fa - fc); out.push([a[0] + (c[0] - a[0]) * k, a[1] + (c[1] - a[1]) * k]); }
+    }
+    return out;
+  }
+  const poly = pts => pts.length < 3 ? 'polygon(0 0, 0 0, 0 0)' : `polygon(${pts.map(q => `${q[0].toFixed(1)}px ${q[1].toFixed(1)}px`).join(', ')})`;
+  const clip = (el, pts) => { const v = poly(pts); el.style.clipPath = v; el.style.webkitClipPath = v; };
+  function along(el, M, u, w, L) { // 折れ線から u の向きに幅 w の帯
+    el.style.width = Math.max(0, w).toFixed(1) + 'px';
+    el.style.height = L + 'px';
+    el.style.transform = `matrix(${u[0]}, ${u[1]}, ${-u[1]}, ${u[0]}, ${M[0] + L / 2 * u[1]}, ${M[1] - L / 2 * u[0]})`;
+  }
   function turnShow(t, p) {
     t.p = p;
-    const a = t.a0 + (t.a1 - t.a0) * p;
-    t.sheet.style.transform = `rotateY(${a}deg)`;
-    t.lay.style.setProperty('--lift', Math.abs(Math.sin(a * Math.PI / 180)).toFixed(3)); // 立ち上がるほど暗く
-    t.shade.style.opacity = (0.5 * (1 - Math.abs(a) / 180)).toFixed(3); // めくれていくページの下の影
+    const { W, H, cy } = t, q = Math.max(0, Math.min(1, t.rev ? 1 - p : p)), s = Math.sin(Math.PI * q);
+    const X = u => t.flip ? W - u : u; // 背が左にある向きで考えて、左のページは左右を入れかえる
+    const up = cy > 0 ? -1 : 1; // 下の角は上へ、上の角は下へ持ち上がる
+    let off = Math.max(-0.3 * H, Math.min(0.3 * H, t.dy * 0.5)) * Math.min(1, 2 * s) + up * 0.15 * Math.min(W, H) * s;
+    let Cu, Fu;
+    for (let i = 0; i <= 12; i++) {
+      if (i === 12) off = 0;
+      Cu = [W, cy]; Fu = [W - 2 * W * q, cy + off];
+      const nu = [Cu[0] - Fu[0], Cu[1] - Fu[1]], Mu = [(Cu[0] + Fu[0]) / 2, (Cu[1] + Fu[1]) / 2];
+      if ([0, H].every(v => -Mu[0] * nu[0] + (v - Mu[1]) * nu[1] <= 1e-6)) break; // 背(左の辺)が折れ線より手前にある
+      off /= 2;
+    }
+    const C = [X(Cu[0]), Cu[1]], F = [X(Fu[0]), Fu[1]], d = Math.hypot(C[0] - F[0], C[1] - F[1]) / 2;
+    const rect = RECT(W, H), L = 2 * (W + H);
+    if (d < 0.5) { // まだ折れていない
+      clip(t.front, rect); clip(t.shade, []); clip(t.back, []);
+      return;
+    }
+    const n = [(C[0] - F[0]) / (2 * d), (C[1] - F[1]) / (2 * d)], M = [(C[0] + F[0]) / 2, (C[1] + F[1]) / 2];
+    const keep = cut(rect, M, n, -1), fold = cut(rect, M, n, 1);
+    clip(t.front, keep);
+    clip(t.shade, fold);
+    // 裏: 左右が逆の裏のページを、折れ線で折り返した所に置く
+    const a = 2 * n[0] * n[0] - 1, b = 2 * n[0] * n[1], c = -b, dd = 1 - 2 * n[1] * n[1], m2 = 2 * (M[0] * n[0] + M[1] * n[1]);
+    const e = (1 - 2 * n[0] * n[0]) * W + m2 * n[0], f = -2 * n[0] * n[1] * W + m2 * n[1];
+    t.back.style.transform = `matrix(${a}, ${b}, ${c}, ${dd}, ${e}, ${f})`;
+    clip(t.back, fold.map(v => [W - v[0], v[1]]));
+    const far = Math.max(...fold.map(v => (v[0] - M[0]) * n[0] + (v[1] - M[1]) * n[1]));
+    const k = Math.min(1, s * 1.6);
+    const fs = t.front.lastChild, us = t.shade.firstChild, bs = t.back.lastChild;
+    along(fs, M, [-n[0], -n[1]], Math.min(d * 0.7, W * 0.3), L); fs.style.opacity = k.toFixed(3); // 折れ際の表は反って暗い
+    along(us, M, n, Math.min(d * 0.9, W * 0.35), L); us.style.opacity = k.toFixed(3); // 下のページに落ちる影
+    along(bs, [W - M[0], M[1]], [-n[0], n[1]], far, L); // 裏の丸み(折れ際は暗く、少し先が明るい)
   }
   async function turnEnd(commit) {
     const t = tn;
     if (!t || t.ending) return;
     t.ending = true;
     while (!t.ready) await new Promise(r => setTimeout(r, 16));
-    const to = commit ? 1 : 0, ms = Math.round(160 + 340 * Math.abs(to - t.p));
-    t.lay.style.setProperty('--ms', ms + 'ms');
-    t.lay.classList.add('anim');
-    t.lay.offsetWidth; // 動きを付けてから動かす
-    turnShow(t, to);
-    await new Promise(r => setTimeout(r, ms + 30));
+    const to = commit ? 1 : 0, p0 = t.p, dy0 = t.dy;
+    const ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Math.round(180 + 380 * Math.abs(to - p0));
+    await new Promise(res => {
+      const t0 = performance.now();
+      let done = false;
+      const fin = () => { if (done) return; done = true; t.dy = 0; turnShow(t, to); res(); };
+      const step = now => {
+        if (done) return;
+        const k = ms ? Math.min(1, (now - t0) / ms) : 1, ease = 1 - Math.pow(1 - k, 3);
+        t.dy = dy0 * (1 - ease);
+        turnShow(t, p0 + (to - p0) * ease);
+        if (k < 1) requestAnimationFrame(step); else fin();
+      };
+      requestAnimationFrame(step);
+      setTimeout(fin, ms + 400); // 画面が隠れて動きが止まっても終わらせる
+    });
     if (!commit) { Object.assign(S, t.from); await render(); }
     t.lay.remove();
     t.hold.remove();
@@ -650,15 +717,15 @@
           sw.go = true;
           sw.dir = dx < 0 ? 1 : -1;
           try { vp.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ }
-          sw.turn = turnBegin(sw.dir, sw.tg);
-          sw.w = (S.mode === 'single' ? vp.clientWidth : full() ? pgL.offsetWidth * 0.65 : pgR.offsetWidth * 1.3);
+          sw.turn = turnBegin(sw.dir, sw.tg, sw.y);
+          sw.w = tn ? tn.W * 1.25 : vp.clientWidth; // 角が指より少し先を行く(指がページ幅の 4 割弱でめくれる)
         } else if (Math.abs(dy) > 14) { sw = null; return; } else return;
       }
       const p = Math.max(0, Math.min(1, -dx * sw.dir / sw.w));
       const now = performance.now();
       sw.v = (p - (sw.lp || 0)) / Math.max(1, now - (sw.lt || sw.t));
       sw.lp = p; sw.lt = now;
-      if (tn && !tn.ending) turnShow(tn, p);
+      if (tn && !tn.ending) { tn.dy = dy; turnShow(tn, p); }
     });
     const end = async (e, cancel) => {
       if (!sw || e.pointerId !== sw.id) return;
