@@ -1,12 +1,13 @@
 /* 手帳 — E1 ウィークリーレフト / F2 フォント(Barlow Condensed + IBM Plex Sans JP 長体88%) */
 :root {
-  --paper: #FAF8F3; --dot: #C9C3B7; --ink: #1E1E1E; --red: #C23B26;
-  --g1: #4E4A43; --g2: #6A665E; --g3: #8A857B; --rule: #DDD8CD; --rule2: #E6E1D7;
-  --desk: #E4E0D8; --fold: #D3CEC4;
+  /* デザイン B2(2026-12): 白い紙・白い机・薄い点の方眼・細い線。色は黒と灰色だけ */
+  --paper: #FFFFFF; --dot: #D4D4D4; --ink: #000000; --red: #000000;
+  --g1: #444444; --g2: #777777; --g3: #A8A8A8; --rule: #EDEDED; --rule2: #F3F3F3;
+  --desk: #FFFFFF; --fold: #EAEAEA;
   --mono: 'Barlow Condensed', 'IBM Plex Sans JP', sans-serif;
   --jp: 'IBM Plex Sans JP', sans-serif;
-  --dots: radial-gradient(#C9C3B7 1px, transparent 1.2px);
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E");
+  --dots: radial-gradient(#D4D4D4 1px, transparent 1.2px);
+  --grain: none;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--desk); }
@@ -30,7 +31,7 @@ p { margin: 0; }
 .jp { display: inline-block; white-space: nowrap; transform: scaleX(.88); transform-origin: left center; font-feature-settings: 'palt'; }
 .jpc { transform-origin: center; }
 .jpr { transform-origin: right center; }
-.red { color: var(--red) !important; }
+.red { color: #B0B0B0 !important; } /* 日曜・祝日は薄い灰色 */
 
 /* ---------- 画面の骨組み ---------- */
 #app {
@@ -173,8 +174,8 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .mc { position: relative; padding: 4px 1px 2px 3px; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
 .mc + .mc { border-left: 1px solid var(--rule); }
 .mn { height: 20px; flex-shrink: 0; display: flex; align-items: center; gap: 3px; font-family: var(--mono); font-size: 14.5px; font-weight: 500; line-height: 1; white-space: nowrap; overflow: hidden; }
-.mo .mn { color: #B8B2A6; }
-.mo .mn.red { color: #D9958A !important; }
+.mo .mn { color: #C4C4C4; }
+.mo .mn.red { color: #D6D6D6 !important; }
 .mo .ce, .mo .ca, .mo .ch { opacity: .45; }
 .td { width: 20px; height: 20px; border-radius: 50%; background: var(--red); color: var(--paper); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
 .hn { font-family: var(--jp); font-size: 9.5px; display: inline-block; transform: scaleX(.88); transform-origin: left center; }
@@ -343,7 +344,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .sz .jp { font-size: 11px; color: var(--g2); }
 
 /* ---------- ペン(種類・太さ・不透明度・色)と消しゴムの窓 ---------- */
-.tool .swc { width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px #B8B2A6; }
+.tool .swc { width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px #BDBDBD; }
 .tool.pn.on { box-shadow: inset 0 0 0 1.5px var(--ink); }
 .pp { position: absolute; z-index: 8; width: 318px; max-width: calc(100vw - 72px); padding: 8px 14px 14px; background: var(--paper); border: 1px solid var(--ink); box-shadow: 0 8px 22px rgba(0, 0, 0, .16); color: var(--ink); touch-action: none; }
 .pp.er { width: 260px; }
@@ -449,7 +450,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 }
 .f input[type=text] { flex: 1; }
 .f input[type=date] { flex: 1; }
-.f input::placeholder { color: #B8B2A6; }
+.f input::placeholder { color: #B5B5B5; }
 .f .dash { color: var(--g1); }
 .seg { display: flex; border: 1px solid var(--ink); }
 .seg button { height: 32px; padding: 0 12px; font-size: 13px; }
@@ -549,3 +550,20 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 /* 背の低い閉じた画面: 上の道具の帯の分、見出しを詰める(1週間の行に「今日」の印が収まるように) */
 @media (max-height: 640px) { .single .hd { height: 48px; padding-bottom: 6px; } .single .big { font-size: 44px; } .single .big.todo { font-size: 40px; } }
 @media (max-height: 590px) { .single .hd { height: 40px; } .single .dn { font-size: 22px; } .single .big { font-size: 40px; } .single .big.todo { font-size: 36px; } }
+
+/* ---------- デザイン B2: 線と字だけ(影なし・つめは字だけ) ---------- */
+.spread .pg { box-shadow: none; }
+.spread .fold { width: 1px; }
+.tt { background: none; border: 0; color: var(--g3); padding: 0 10px; }
+.tt.on { height: 26px; margin-top: 0; background: none; box-shadow: inset 0 -2px 0 var(--ink); }
+.idx .m, .idx .s { background: none; border: 0; color: var(--g3); }
+.idx .m.on { z-index: 0; background: none; color: var(--paper); } /* 今いる月は黒い丸 */
+.idx .m.on::before { content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--ink); }
+.idx .s.on { background: none; color: var(--ink); font-weight: 700; }
+.idx .s.on::before { content: none; } /* TODO・MEMO は丸にせず太字だけ */
+.idx .m.today::after { background: var(--ink); }
+.td { background: var(--ink); }
+.single .vp { background: var(--paper); }
+/* 月のカレンダーの予定は字をひとつ小さく(切れずに読める) */
+.spread.full .ce, .spread.full .ca, .spread.full .ch { font-size: 11.5px; }
+.spread.full .ct { font-size: 10.5px; }
