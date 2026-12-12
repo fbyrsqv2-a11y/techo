@@ -207,6 +207,14 @@
     let n = 0;
     while (kids.length && box.scrollHeight > box.clientHeight + 1) { kids.pop().hidden = true; n++; }
     if (n) { more.hidden = false; more.textContent = '+' + n; }
+    // 「+n」が最後の行の字に重なるなら、その行も隠す(字が「+n」の下で切れて見えないように)
+    while (n && kids.length && overlaps(kids[kids.length - 1], more)) { kids.pop().hidden = true; n++; more.textContent = '+' + n; }
+  }
+  function overlaps(kid, more) {
+    const m = more.getBoundingClientRect(), r = document.createRange();
+    r.selectNodeContents(kid);
+    const b = r.getBoundingClientRect();
+    return b.width > 0 && b.bottom > m.top + 1 && b.top < m.bottom - 1 && b.right > m.left - 2;
   }
 
   function belowHtml() {
