@@ -83,7 +83,10 @@
     };
     cv.addEventListener('pointerup', e => end(e, false));
     cv.addEventListener('pointercancel', e => end(e, true));
+    // iPhone Duo を開く・閉じる直後は、resize の時点でまだ大きさが決まっていないことがある → 表紙の大きさが変わるたびに合わせ直す
     addEventListener('resize', placeCoverImage);
+    addEventListener('orientationchange', () => setTimeout(placeCoverImage, 300));
+    if (window.ResizeObserver) new ResizeObserver(() => placeCoverImage()).observe(cv.querySelector('.front .fr'));
   }
   // 表紙の画像: 1枚を裏表紙・背・表表紙にまたがって出す(閉じた画面でも見開きと同じ割合で、右側が表表紙)
   function placeCoverImage() {
