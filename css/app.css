@@ -567,3 +567,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 /* 月のカレンダーの予定は字をひとつ小さく(切れずに読める) */
 .spread.full .ce, .spread.full .ca, .spread.full .ch { font-size: 11.5px; }
 .spread.full .ct { font-size: 10.5px; }
+/* 週の予定・やることも字をひとつ小さく(開いた画面・閉じた画面とも) */
+.row .tx { font-size: 13.5px; }
+.row .tm { font-size: 13.5px; }
+.row .tm + .tw .tx { font-size: 12.5px; }
+.row .sg { font-size: 12px; }
