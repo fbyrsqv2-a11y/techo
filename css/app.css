@@ -578,3 +578,30 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .eb.one .mono, .eb.one .t, .eb.one .nt { font-size: 12.5px; line-height: 1.05; } /* 1時間の予定の枠(約13px)に字が収まるように */
 .eb.one { min-height: 16px; }
 .adb .jp { display: block; width: 113.6%; overflow: hidden; text-overflow: ellipsis; }
+/* 点の方眼はカレンダーの横線にそろえる(間隔と位置は app.js の snapDots が決める) */
+.pg { background-size: var(--dp, 16px) var(--dp, 16px), 180px 180px; background-position: var(--dx, 8px) var(--dy, 8px), 0 0; }
+.single .below { background-size: var(--dp, 16px) var(--dp, 16px); background-position: var(--dx, 0) var(--dy, 0); }
+
+/* ===== デザイン D9 計器の刻印(2026-12-21): 明るい灰の筐体・オレンジと黄色の点・小さな刻印の字 ===== */
+:root {
+  --paper: #E4E2DC; --desk: #E4E2DC; --ink: #141414; --g1: #4A4945; --g2: #6F6D67; --g3: #9C998F;
+  --rule: #CFCCC5; --rule2: #D8D6CF; --fold: #CBC8C0; --dot: #B4B1A9;
+  --dots: radial-gradient(#B4B1A9 1px, transparent 1.3px);
+  --red: #F26A1B; --o: #F26A1B; --y: #F5C400; --pad: #141414; --pad-ink: #F3F2EE;
+  --lab: 'M PLUS 1 Code', 'Barlow Condensed', monospace; --title: 'Noto Sans JP', sans-serif;
+}
+.red { color: var(--g3) !important; }
+.mo .mn { color: #BDBAB2; } .mo .mn.red { color: #C9C6BE !important; }
+.td { background: var(--o); }
+.tdy { color: var(--ink); } .tdy::before { background: var(--o); }
+.idx .m.today::after { background: var(--o); }
+.ydays .now::before { background: var(--o); }
+.imp .tx, .imp .sg { color: var(--ink); }
+.tt .mono, .sub, .wm, .nl, .nt, .legend, .hint, .idx .y { font-family: var(--lab); }
+.tool .swc { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px #A9A69E; }
+.dw, .nt, .wm { letter-spacing: .16em; }
+.nt::before, .tdh > .mono::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 7px; vertical-align: -2px; border-radius: 50%; background: var(--pad) radial-gradient(circle at 70% 30%, var(--y) 1.8px, transparent 2.3px); }
+.tt { position: relative; } .tt.on { box-shadow: none; } .tt.on::before { content: ''; position: absolute; left: 1px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--o); }
+.idx .m.on::before { background: var(--pad) radial-gradient(circle at 72% 28%, var(--y) 2px, transparent 2.5px); }
+.btn { border-radius: 4px; }
+.tool.pn.on, .tool.er.on { border-radius: 4px; }

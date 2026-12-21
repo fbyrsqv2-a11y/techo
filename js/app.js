@@ -4,7 +4,7 @@
   const S = T.state;
   const COVER = 'techo-cover'; // 表紙を出さないときだけ 'off'(読み込みを待たずに決めたいので localStorage に置く)
   let app, vp, track, pgL, pgR, bodyL, bodyR, below, ttabs, idx, layerL, layerR;
-  let dock = null, zm = null, pinch = null, suppressUntil = 0, lastPen = -1e9, tok = 0, lastKeys = '', shownDay = '', pop = null, soon = 0;
+  let dock = null, zm = null, pinch = null, suppressUntil = 0, dockSkip = null, lastPen = -1e9, tok = 0, lastKeys = '', shownDay = '', pop = null, soon = 0;
   const touching = new Map(); // いま画面にふれている指・ペン(id → ふれた時刻)
 
   T.app = {
@@ -192,8 +192,30 @@
 
   function relayout() {
     fit();
+    snapDots();
     layerL.layout();
     layerR.layout();
+  }
+
+  // 点の方眼を、カレンダーの横線にそろえる。行の高さを割り切れる点の間隔(16px 前後)にして、線の上に点が来るように置く
+  function snapDots() {
+    for (const pg of [pgL, pgR]) {
+      const pb = pg.querySelector('.pb'), r = pg.getBoundingClientRect(), k = r.height ? pg.offsetHeight / r.height : 1;
+      let ys = [...pb.querySelectorAll('.wk > .row, .mg > .mr')].map(e => e.getBoundingClientRect().top + 0.5 / k);
+      if (ys.length < 2) ys = [...pb.querySelectorAll('.tg > .hr')].map(e => e.getBoundingClientRect().top + 0.5 / k);
+      if (ys.length < 2 || !r.height) { for (const v of ['--dp', '--dx', '--dy']) pg.style.removeProperty(v); continue; }
+      const step = (ys[ys.length - 1] - ys[0]) / (ys.length - 1) * k, p = step / Math.max(1, Math.round(step / 16));
+      const padL = parseFloat(getComputedStyle(pb).paddingLeft) || 0, mod = (a, b) => ((a % b) + b) % b;
+      pg.style.setProperty('--dp', p.toFixed(3) + 'px');
+      pg.style.setProperty('--dx', mod(padL - p / 2, p).toFixed(3) + 'px');
+      pg.style.setProperty('--dy', mod((ys[0] - r.top) * k - p / 2, p).toFixed(3) + 'px');
+      if (pg === pgL && below) { // 閉じた画面の下の帯も、ページの点の続きに
+        const b = below.getBoundingClientRect();
+        below.style.setProperty('--dp', p.toFixed(3) + 'px');
+        below.style.setProperty('--dx', mod(padL - p / 2 + (r.left - b.left) * k, p).toFixed(3) + 'px');
+        below.style.setProperty('--dy', mod((ys[0] - b.top) * k - p / 2, p).toFixed(3) + 'px');
+      }
+    }
   }
 
   // 行やマスに入りきらない分は隠して「+n」を出す
@@ -476,9 +498,32 @@
   }
 
   function onClick(e) {
+    const ds = dockSkip;
+    dockSkip = null;
+    if (ds && performance.now() - ds.t < 700 && Math.hypot(e.clientX - ds.x, e.clientY - ds.y) < 20) { e.preventDefault(); e.stopPropagation(); return; } // 離したときに動かした分
     if (performance.now() < suppressUntil) { e.preventDefault(); e.stopPropagation(); return; }
     const el = e.target.closest('[data-act]');
     if (!el || el.disabled) return;
+    act(el);
+  }
+  // ペン・消しゴム・色のボタンと、その窓の中: 離したときにすぐ動かす(iPhone で拡大・書いた後に click が届かないことがある)
+  function bindDock() {
+    let dk = null;
+    dock.addEventListener('pointerdown', e => {
+      const b = e.target.closest('[data-act]');
+      dk = b && !b.disabled && b.dataset.act !== 'photo' ? { b, id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    });
+    dock.addEventListener('pointerup', e => {
+      const d = dk;
+      dk = null;
+      if (!d || d.id !== e.pointerId || !d.b.isConnected || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) return;
+      dockSkip = { t: performance.now(), x: e.clientX, y: e.clientY }; // このあと同じ所に来る click は捨てる
+      suppressUntil = 0;
+      act(d.b);
+    });
+    dock.addEventListener('pointercancel', () => { dk = null; });
+  }
+  function act(el) {
     const a = el.dataset.act, d = el.dataset.d, id = el.dataset.id;
     if (a.startsWith('sh-')) { T.sheets.act(a, el); return; }
     switch (a) {
@@ -784,6 +829,7 @@
     }, true);
     ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, e => touching.delete(e.pointerId), true));
     document.addEventListener('click', onClick, true);
+    bindDock();
     bindSwipe();
     bindPinch();
     let rt, zt, size = screenSize().join('x');
