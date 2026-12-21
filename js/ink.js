@@ -84,6 +84,7 @@ T.ink = (function () {
       const pat = grain(c, st.c);
       if (pat.setTransform) pat.setTransform(new DOMMatrix().scale(1 / s));
       c.strokeStyle = c.fillStyle = pat;
+      c.imageSmoothingEnabled = false; // 端数の拡大率でも模様をぼかさない(ざらつきのすき間を残す)
     } else c.strokeStyle = c.fillStyle = st.c;
     c.lineWidth = st.w;
     c.lineCap = t === 'm' ? 'butt' : 'round';

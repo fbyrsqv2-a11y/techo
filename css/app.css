@@ -608,3 +608,15 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .tool.pn.on, .tool.er.on { border-radius: 4px; }
 .pb .pgink { position: absolute; inset: 0; pointer-events: none; } /* ページ全体に書ける枠(ToDo・年の左) */
 @media (orientation: landscape) { :root { --sat: 0px; } } /* 横長の画面(開いた画面)では上の余白はない。ホームから戻ったとき iPhone が誤った値を返しても下にずれない */
+/* ===== 道具の置き場所 B1(2026-12-21): 画面の上端(iPhone が通知センターのために見張る約 20pt)から離す =====
+   道具は右の列の上に縦に、月の数字はその下。つめとページは 12px 下げる(つめは上から 20px より下) */
+.spread .ttabs, .single .ttabs { top: 20px; }
+.spread .track { padding-top: 46px; padding-right: 48px; } /* 右の列(道具・月の数字)の幅 */
+.single .track { top: 46px; }
+#app.spread + .dock, #app.single + .dock { top: calc(var(--sat) + 50px); right: env(safe-area-inset-right); width: 46px; transform: none; flex-direction: column; gap: 2px; padding: 0; }
+#app.spread + .dock .tool, #app.single + .dock .tool { width: 42px; height: 32px; }
+#app.spread + .dock .pp, #app.single + .dock .pp { right: calc(100% + 8px); top: 0; }
+#app.spread + .dock .pp::before, #app.single + .dock .pp::before { left: auto; right: -6px; top: var(--ay, 14px); transform: rotate(45deg); }
+.spread .idx { top: 226px; right: 13px; } .spread .idx .s { flex-basis: 40px; }
+.single .zm { right: 46px; } .single .idx { right: 11px; top: 226px; } .single .idx .s { flex-basis: 38px; }
+@media (max-height: 640px) { #app.spread + .dock, #app.single + .dock { gap: 0; } #app.spread + .dock .tool, #app.single + .dock .tool { height: 28px; } .spread .idx, .single .idx { top: 192px; } .spread .idx .s, .single .idx .s { flex-basis: 32px; } } /* 短い画面: 月のつめを 20px 以上に */

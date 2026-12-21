@@ -367,6 +367,7 @@
   function place() {
     const { el, btn } = pop;
     el.style.setProperty('--ax', (btn.offsetLeft + btn.offsetWidth / 2 - (dock.offsetWidth - el.offsetWidth) - 6) + 'px');
+    el.style.setProperty('--ay', (btn.offsetTop + btn.offsetHeight / 2 - 6) + 'px'); // 道具が縦に並ぶとき: 窓の矢印をボタンの高さに
   }
   function openPop(btn, kind) {
     closePop();
