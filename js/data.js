@@ -2,7 +2,7 @@
    Googleカレンダーの予定は T.google が持つ(つないでいるときはサンプルの予定の代わりに出す) */
 'use strict';
 T.data = {
-  settings: null, items: [], events: [], memos: [], _sample: null,
+  settings: null, items: [], events: [], memos: [], npages: {}, _sample: null,
 
   async load() {
     let st = await T.store.get('settings', null);
@@ -18,6 +18,7 @@ T.data = {
     this.events = await T.store.get('events', []);
     this.memos = await T.store.get('memos', null);
     if (!this.memos || !this.memos.length) { this.memos = [T.uid()]; this.saveMemos(); }
+    this.npages = await T.store.get('npages', {}); // 年・週・日のメモ欄のページ数 { 'nw:2026-12-06': 2, ... }
     this._sample = null;
   },
 
@@ -25,6 +26,7 @@ T.data = {
   saveItems() { T.store.set('items', this.items); },
   saveEvents() { T.store.set('events', this.events); },
   saveMemos() { T.store.set('memos', this.memos); },
+  savePages() { T.store.set('npages', this.npages); },
 
   allEvents() {
     if (T.google.on()) return T.google.events().concat(this.events);

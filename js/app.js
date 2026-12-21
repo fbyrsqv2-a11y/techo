@@ -626,6 +626,21 @@
         go({ memo: T.data.memos.length - 1, side: 'R' });
         T.toast(`メモ帳のページを足しました(${T.data.memos.length}ページ)`);
         break;
+      case 'npAdd': { // 年・週・日のメモ欄にページを足して、そのページへ
+        const b = el.dataset.b, n = (T.data.npages[b] || 1) + 1;
+        T.data.npages[b] = n;
+        T.data.savePages();
+        S.npi = Object.assign({}, S.npi, { [b]: n - 1 });
+        go({ side: 'R' });
+        T.toast(`メモのページを足しました(${n}ページ)`);
+        break;
+      }
+      case 'npPrev': case 'npNext': {
+        const b = el.dataset.b;
+        S.npi = Object.assign({}, S.npi, { [b]: Math.max(0, ((S.npi || {})[b] || 0) + (el.dataset.act === 'npNext' ? 1 : -1)) });
+        go({});
+        break;
+      }
       case 'memoPrev': go({ memo: S.memo - 1 }); break;
       case 'memoNext': go({ memo: S.memo + 1 }); break;
     }

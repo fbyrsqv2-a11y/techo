@@ -53,16 +53,26 @@
   }
   // 右ページ(メモ)の上: Google と「＋ 予定」「＋ ページ」
   const gbtn = cls => { const g = T.google.label(); return `<button class="gl${cls}" data-act="settings" aria-label="${g.aria}"><span class="mono">GOOGLE</span><span class="jp ${g.cls}">${g.txt}</span></button>`; };
-  function toolbar(kind) {
+  function toolbar(kind, left = '') {
     const gl = gbtn(' push');
     const add = kind === 'page'
       ? `<button class="btn" data-act="memoAdd"><span class="jp jpc">＋ ページ</span></button>`
       : `<button class="btn" data-act="addEvent"><span class="jp jpc">＋ 予定</span></button>`;
-    return `<div class="tb">${gl}${add}</div>`;
+    return `<div class="tb">${left}${gl}${add}</div>`;
+  }
+  // 年・週・日のメモ欄のページ: 1ページ目は今までの場所(nw:日付 など)、2ページ目から ~2, ~3 …
+  const npCount = base => T.data.npages[base] || 1;
+  const npIndex = base => Math.min((T.state.npi || {})[base] || 0, npCount(base) - 1);
+  const pkey = base => { const i = npIndex(base); return i ? base + '~' + (i + 1) : base; };
+  function pager(base) {
+    const n = npCount(base), i = npIndex(base);
+    const nav = n > 1 ? `<button class="arr" data-act="npPrev" data-b="${base}" aria-label="前のページ"${i <= 0 ? ' disabled' : ''}>${T.icon.prev}</button><span class="mono">${i + 1} / ${n}</span><button class="arr" data-act="npNext" data-b="${base}" aria-label="次のページ"${i >= n - 1 ? ' disabled' : ''}>${T.icon.next}</button>` : '';
+    return `<div class="mp npg">${nav}<button class="arr npa" data-act="npAdd" data-b="${base}" aria-label="メモのページを足す"><span class="jp">＋ ページ</span></button></div>`;
   }
   function notes(c, o) {
+    if (o.base) o.key = pkey(o.base);
     const head = o.head || `<div class="nh"><span class="mono nt">NOTES</span>${c.single ? `<span class="mono ns">${o.sub}</span>` : ''}<span class="jp jpr nl">${o.label}</span></div>`;
-    return toolbar(o.kind) + head + `<div class="notes" data-ink="${o.key}" data-free><div class="legend jp">${o.legend}</div></div>`;
+    return toolbar(o.kind, o.base ? pager(o.base) : '') + head + `<div class="notes" data-ink="${o.key}" data-free><div class="legend jp">${o.legend}</div></div>`;
   }
 
   function ymLabel(a, b) {
@@ -85,7 +95,7 @@
     keys() {
       const sw = T.weekStart(T.state.date), k = [];
       for (let i = 0; i < 7; i++) k.push('wr:' + T.addDays(sw, i));
-      return k.concat('nw:' + sw);
+      return k.concat(pkey('nw:' + sw));
     },
     left(c) {
       const sw = T.weekStart(T.state.date), ew = T.addDays(sw, 6), A = T.parse(sw), B = T.parse(ew);
@@ -97,7 +107,7 @@
     },
     right(c) {
       const sw = T.weekStart(T.state.date), A = T.parse(sw), B = T.parse(T.addDays(sw, 6));
-      return notes(c, { key: 'nw:' + sw, label: 'この週のメモ', sub: `${T.MON[A.getMonth()]} ${pad(A.getDate())} — ${pad(B.getDate())}`, legend: LEG.std });
+      return notes(c, { base: 'nw:' + sw, label: 'この週のメモ', sub: `${T.MON[A.getMonth()]} ${pad(A.getDate())} — ${pad(B.getDate())}`, legend: LEG.std });
     }
   };
 
@@ -168,7 +178,7 @@
     return out;
   }
   const day = {
-    keys() { return ['dg:' + T.state.date, 'nd:' + T.state.date]; },
+    keys() { return ['dg:' + T.state.date, pkey('nd:' + T.state.date)]; },
     left(c) {
       const d = T.state.date, D = T.parse(d), hol = T.holiday(d), red = D.getDay() === 0 || !!hol;
       const evs = T.data.eventsOn(d), all = evs.filter(e => e.allDay), timed = evs.filter(e => !e.allDay);
@@ -198,7 +208,7 @@
     },
     right(c) {
       const D = T.parse(T.state.date);
-      return notes(c, { key: 'nd:' + T.state.date, label: `${D.getMonth() + 1}月${D.getDate()}日のメモ`, sub: `${T.MON[D.getMonth()]} ${pad(D.getDate())}`, legend: LEG.std });
+      return notes(c, { base: 'nd:' + T.state.date, label: `${D.getMonth() + 1}月${D.getDate()}日のメモ`, sub: `${T.MON[D.getMonth()]} ${pad(D.getDate())}`, legend: LEG.std });
     }
   };
 
@@ -232,7 +242,7 @@
   /* ---------- 年 ---------- */
   // 12か月のカレンダー。日を押すとその日、月の見出しを押すとその月の画面へ。右ページは「この年のメモ」
   const year = {
-    keys() { return ['ny:' + T.state.date.slice(0, 4), 'yl:' + T.state.date.slice(0, 4)]; },
+    keys() { return [pkey('ny:' + T.state.date.slice(0, 4)), 'yl:' + T.state.date.slice(0, 4)]; },
     left(c) {
       const y = +T.state.date.slice(0, 4), tm = c.today.slice(0, 4) === String(y) ? +c.today.slice(5, 7) - 1 : -1;
       const wd = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x, i) => `<i${i === 0 ? ' class="red"' : ''}>${x}</i>`).join('');
@@ -255,7 +265,7 @@
     },
     right(c) {
       const y = T.state.date.slice(0, 4);
-      return notes(c, { key: 'ny:' + y, label: `${y}年のメモ`, sub: `YEAR ${y}`, legend: LEG.std });
+      return notes(c, { base: 'ny:' + y, label: `${y}年のメモ`, sub: `YEAR ${y}`, legend: LEG.std });
     }
   };
 
