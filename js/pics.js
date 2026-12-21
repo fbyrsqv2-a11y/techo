@@ -10,6 +10,7 @@ T.pics = (function () {
   const REG = '.pb [data-ink]';
   let sel = null;      // 選んでいる写真(.pic)
   let act = null;      // 動かしている途中
+  let tap = null;      // 拡大中に、選んでいない写真に触れた指
   let over = null, overT = 0;   // ドラッグ中に光らせている場所
   let pickKey = null, input = null;
   const trash = [];    // 外した写真(元に戻せる間はデータを残し、画面が変わったら消す)
@@ -154,14 +155,30 @@ T.pics = (function () {
   }
 
   // 指・マウスで写真を選ぶ・動かす・大きさを変える。ペンは写真の上でも書く(ここでは何もしない)
+  function pinchAbort() {
+    tap = null;
+    if (!act) return;
+    put(act.d, act.p0, act.el);
+    if (act.was === false && sel === act.d) deselect();
+    act = null;
+  }
   function down(e) {
     if (e.button > 0) return;
+    if (e.pointerType === 'touch' && ((act && e.pointerId !== act.pid) || (tap && e.pointerId !== tap.id))) { pinchAbort(); return; } // 2本目の指
     const d = e.target.closest && e.target.closest('.pb .pic');
     if (d && e.target.closest('.pic-h')) { start(e, d, 'size'); return; }
     if (d && e.target.closest('.pic-x')) return; // 外すのはクリックで
     if (d && e.pointerType !== 'pen' && !(e.pointerType === 'touch' && T.app.penActive())) {
-      if (d !== sel) select(d);
+      // 拡大中: 選んでいない写真はつかまない(指はページを動かす)。動かさずに離したら選ぶ
+      if (d !== sel && document.getElementById('app').classList.contains('zoomed')) {
+        if (sel) deselect();
+        tap = { id: e.pointerId, x: e.clientX, y: e.clientY, d };
+        return;
+      }
+      const was = d === sel;
+      if (!was) select(d);
       start(e, d, 'move');
+      if (act) act.was = was;
       return;
     }
     if (sel) deselect(); // ほかの所にさわったら、選ぶのをやめる
@@ -193,6 +210,11 @@ T.pics = (function () {
     put(act.d, c, act.el);
   }
   function up(e) {
+    if (tap && e.pointerId === tap.id) {
+      const t = tap;
+      tap = null;
+      if (Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8 && t.d.isConnected) { select(t.d); T.app.suppressClick(); }
+    }
     if (!act || e.pointerId !== act.pid) return;
     const a = act;
     act = null;
@@ -203,6 +225,7 @@ T.pics = (function () {
   }
   // 2本指で拡大しはじめたときなど: 元の位置に戻す
   function cancel(e) {
+    if (tap && e.pointerId === tap.id) tap = null;
     if (!act || e.pointerId !== act.pid) return;
     put(act.d, act.p0, act.el);
     act = null;
@@ -257,6 +280,11 @@ T.pics = (function () {
     input.click();
   }
 
+  // 2本目の指 = 拡大・縮小: つかんだ写真を元に戻し、このタッチで選んだのなら選ぶのもやめる
+  document.addEventListener('touchstart', e => {
+    if (e.touches.length < 2) return;
+    pinchAbort();
+  }, true);
   document.addEventListener('pointerdown', down, true);
   document.addEventListener('pointermove', move, true);
   document.addEventListener('pointerup', up, true);

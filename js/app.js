@@ -808,7 +808,8 @@
     let sw = null;
     vp.addEventListener('pointerdown', e => {
       if (tn && !tn.ending && (!sw || sw.id !== e.pointerId)) { sw = null; turnEnd(tn.p > 0.5); return; } // 離した知らせが届かなかっためくりを片づける
-      if (e.pointerType === 'pen' || T.app.penActive() || e.button > 0 || e.target.closest('[data-nodraw], .pic') || pinch || tn) return;
+      const pic = e.target.closest('.pic'); // 拡大中は、選んでいない写真の上からでもページを動かせる
+      if (e.pointerType === 'pen' || T.app.penActive() || e.button > 0 || e.target.closest('[data-nodraw]') || (pic && !(Z.k > 1 && !pic.classList.contains('sel'))) || pinch || tn) return;
       if (Z.k > 1) { sw = { pan: true, id: e.pointerId, x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, go: false }; return; } // 拡大中は動かす
       sw = { id: e.pointerId, tg: e.target, x: e.clientX, y: e.clientY, t: performance.now(), go: false };
     });
