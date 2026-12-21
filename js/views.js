@@ -204,7 +204,7 @@
 
   /* ---------- ToDo ---------- */
   const todo = {
-    keys() { return ['memo:' + T.data.memos[T.state.memo]]; },
+    keys() { return ['memo:' + T.data.memos[T.state.memo], 'tl:todo']; },
     left(c) {
       const tasks = T.data.items.filter(i => i.kind === 'task');
       const due = tasks.filter(i => !i.done && i.date).sort((a, b) => a.date.localeCompare(b.date) || a.created - b.created);
@@ -217,7 +217,7 @@
       };
       const sec = (en, ja, list) => `<div class="sh"><span class="mono">${en}</span><span class="sj">${ja}</span></div>` +
         (list.length ? list.map(row).join('') : '<p class="empty"><span class="jp">なし</span></p>');
-      return top(c) +
+      return top(c) + '<div class="pgink" data-ink="tl:todo"></div>' +
         `<div class="hd"><h1 class="mono big todo">TO DO</h1><div class="mono sub">${due.length + some.length} OPEN<br>${doneAll.length} DONE</div></div>` +
         `<div class="tdl">${sec('DUE', '期限あり', due)}${sec('SOMEDAY', 'いつか', some)}${sec('DONE', '済み', done)}</div>` +
         `<div class="adds"><button class="add" data-act="addTask"><span class="jp jpc">＋ キーボードで追加</span></button><button class="add" data-act="addInk">${T.icon.pen}<span class="jp jpc">手書きで追加</span></button></div>`;
@@ -232,7 +232,7 @@
   /* ---------- 年 ---------- */
   // 12か月のカレンダー。日を押すとその日、月の見出しを押すとその月の画面へ。右ページは「この年のメモ」
   const year = {
-    keys() { return ['ny:' + T.state.date.slice(0, 4)]; },
+    keys() { return ['ny:' + T.state.date.slice(0, 4), 'yl:' + T.state.date.slice(0, 4)]; },
     left(c) {
       const y = +T.state.date.slice(0, 4), tm = c.today.slice(0, 4) === String(y) ? +c.today.slice(5, 7) - 1 : -1;
       const wd = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x, i) => `<i${i === 0 ? ' class="red"' : ''}>${x}</i>`).join('');
@@ -249,7 +249,7 @@
         g += `<div class="ym${m === tm ? ' cur' : ''}"><button class="ymh" data-act="ymonth" data-y="${y}" data-m="${m}" aria-label="${y}年${m + 1}月の月の画面"><b class="mono">${m + 1}</b><span class="mono">${T.MON[m]}</span></button>` +
           `<div class="ywd mono">${wd}</div><div class="ydays">${cells}</div></div>`;
       }
-      return top(c) +
+      return top(c) + `<div class="pgink" data-ink="yl:${y}"></div>` +
         `<div class="hd"><h1 class="mono big">${y}</h1><div class="mono sub">YEAR<br>JAN — DEC</div>${arrows('年')}</div>` +
         `<div class="yg">${g}</div>`;
     },

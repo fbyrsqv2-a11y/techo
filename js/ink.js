@@ -217,7 +217,7 @@ T.ink = (function () {
       this.regions = [...this.page.querySelectorAll('[data-ink]')].map(el => {
         const b = el.getBoundingClientRect();
         const w0 = +el.dataset.w0 || W0;
-        return { key: el.dataset.ink, x: (b.left - r.left) / z, y: (b.top - r.top) / z, w: b.width / z, h: b.height / z, s: b.width / z / w0, free: el.dataset.free };
+        return { key: el.dataset.ink, x: (b.left - r.left) / z, y: (b.top - r.top) / z, w: b.width / z, h: b.height / z, s: b.width / z / w0, free: el.dataset.free, wide: el.classList.contains('pgink') };
       });
       this.draw();
     }
@@ -233,6 +233,14 @@ T.ink = (function () {
         drawAll(c, arr, g.s);
       }
       c.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    near(x, y) {
+      let best = null, bd = Infinity;
+      for (const g of this.regions) {
+        const dx = Math.max(g.x - x, 0, x - g.x - g.w), dy = Math.max(g.y - y, 0, y - g.y - g.h), d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = g; }
+      }
+      return best;
     }
     hit(x, y) {
       for (const g of this.regions) if (x >= g.x && x <= g.x + g.w && y >= g.y && y <= g.y + g.h) return g;
@@ -253,8 +261,10 @@ T.ink = (function () {
       this.r = this.page.getBoundingClientRect();
       this.z = this.r.width / this.page.offsetWidth || 1;
       const x = (e.clientX - this.r.left) / this.z, y = (e.clientY - this.r.top) / this.z;
-      const g = this.hit(x, y);
+      let g = this.hit(x, y), wide = g && g.wide;
+      if (!g && pen) { g = this.near(x, y); wide = true; } // 枠の外: ペンなら一番近い枠に書く(ページのどこからでも書ける)
       if (!g || e.target.closest(CONTROLS) || e.target.closest('[data-nodraw]')) return; // ボタン・ペンの窓の上では書かない
+      if (wide && e.target.closest('[data-act]')) return; // 枠の外では、押せる字(日付・やること)はそのまま押せる
       let draw = false;
       if (pen) draw = true;
       else if (g.free === 'always') draw = true;

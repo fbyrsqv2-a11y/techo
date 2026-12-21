@@ -479,6 +479,24 @@
     return t;
   }
 
+  // iPhone の画面のずれを直す
+  // 1. 時計の帯が横にあるのに上の余白も返ってくることがある(画面が下にずれる)。上と横に同時に余白はできないので、そのときは上を 0 に
+  // 2. キーボードを閉じたあと等で画面が少しスクロールしたままになると、見た目と押せる位置がずれる。入力中でなければ元に戻す
+  let edgeProbe = null;
+  function fixEdges() {
+    if (!edgeProbe) {
+      edgeProbe = document.createElement('div');
+      edgeProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+      document.body.appendChild(edgeProbe);
+    }
+    const cs = getComputedStyle(edgeProbe), top = parseFloat(cs.paddingTop) || 0;
+    const side = Math.max(parseFloat(cs.paddingLeft) || 0, parseFloat(cs.paddingRight) || 0);
+    if (top > 0 && side >= 20) document.documentElement.style.setProperty('--sat', '0px');
+    else document.documentElement.style.removeProperty('--sat');
+    const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+    if (!typing && (window.scrollX || window.scrollY || (window.visualViewport && visualViewport.offsetTop > 0 && visualViewport.scale <= 1.01))) window.scrollTo(0, 0);
+  }
+
   function setTool(t) {
     closePop();
     S.tool = t === 'eraser' ? 'eraser' : 'pen';
@@ -867,6 +885,11 @@
     bindDock();
     bindSwipe();
     bindPinch();
+    fixEdges();
+    addEventListener('resize', fixEdges);
+    addEventListener('orientationchange', () => setTimeout(fixEdges, 300));
+    addEventListener('focusout', () => setTimeout(fixEdges, 300)); // キーボードが閉じたあと
+    if (window.visualViewport) { visualViewport.addEventListener('resize', fixEdges); visualViewport.addEventListener('scroll', fixEdges); }
     let rt, zt, size = screenSize().join('x');
     addEventListener('resize', () => {
       clearTimeout(rt);
