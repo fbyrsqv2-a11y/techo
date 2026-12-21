@@ -638,3 +638,4 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 /* 道具が6つ: 月の数字をその下に */
 .spread .idx, .single .idx { top: 260px; }
 @media (max-height: 640px) { #app.spread + .dock .tool, #app.single + .dock .tool { height: 26px; } .spread .idx, .single .idx { top: 212px; } .idx .gap { height: 4px; } }
+.tool.ls.on { box-shadow: inset 0 0 0 1.5px var(--ink); border-radius: 4px; } /* なげなわも選んでいる四角 */
