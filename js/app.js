@@ -157,6 +157,7 @@
     shownDay = c.today;
     if (S.view === 'month' || S.view === 'week' || S.view === 'day') S.cal = S.view;
     closePop();
+    if (T.lasso) T.lasso.clear();
     app.className = `${S.mode} side-${S.side} v-${S.view}${V.full ? ' full' : ''}`;
     dock.innerHTML = T.views.dock();
     bodyL.innerHTML = V.left(c);
@@ -415,6 +416,7 @@
     Z.y = Math.min(0, Math.max(H - H * Z.k, y));
     zm.style.transform = Z.k === 1 ? '' : `translate(${Z.x}px, ${Z.y}px) scale(${Z.k})`;
     app.classList.toggle('zoomed', Z.k > 1);
+    if (T.lasso) T.lasso.refresh(); // 選んだ四角もいっしょに動かす
   }
   function bindPinch() {
     const fingers = e => [...(e.touches || [])].filter(t => t.touchType !== 'stylus');
@@ -500,7 +502,8 @@
 
   function setTool(t) {
     closePop();
-    S.tool = t === 'eraser' ? 'eraser' : 'pen';
+    S.tool = t === 'eraser' || t === 'lasso' ? t : 'pen';
+    if (T.lasso) T.lasso.clear();
     dock.querySelectorAll('.tool[data-t]').forEach(b => {
       b.classList.toggle('on', b.dataset.t === t);
       b.setAttribute('aria-pressed', b.dataset.t === t);
@@ -596,6 +599,7 @@
       case 'addEvent': T.sheets.event({ date: eventDate(), side: 'R' }); break;
       case 'tool':
         if (el.dataset.t !== S.tool) setTool(el.dataset.t);
+        else if (S.tool === 'lasso') break; // なげなわには窓がない
         else if (pop && pop.btn === el) closePop();
         else openPop(el, S.tool === 'eraser' ? 'eraser' : 'pen');
         break;

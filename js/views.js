@@ -48,8 +48,8 @@
   // 画面の右端の道具箱(ペン・色・消しゴム・元に戻す・写真)。どの画面でも、指で拡大しても同じ所に出る
   function dock() {
     const t = T.state.tool, c = T.ink.conf();
-    const b = (k, inner, label) => `<button class="tool${k === 'eraser' ? ' er' : ' pn'}${t === k ? ' on' : ''}" data-act="tool" data-t="${k}" aria-label="${label}" aria-pressed="${t === k}">${inner}</button>`;
-    return `${b('pen', T.icon[c.type === 'pen' ? 'tpen' : c.type], T.ink.TYPES[c.type])}<button class="tool cl" data-act="pcolorOpen" aria-label="ペンの色"><span class="swc" style="background:${c.color}"></span></button>${b('eraser', T.icon.eraser, '消しゴム')}<button class="tool" data-act="undo" aria-label="元に戻す">${T.icon.undo}</button><button class="tool" data-act="photo" aria-label="写真を貼る">${T.icon.photo}</button>`;
+    const b = (k, inner, label) => `<button class="tool${k === 'eraser' ? ' er' : k === 'lasso' ? ' ls' : ' pn'}${t === k ? ' on' : ''}" data-act="tool" data-t="${k}" aria-label="${label}" aria-pressed="${t === k}">${inner}</button>`;
+    return `${b('pen', T.icon[c.type === 'pen' ? 'tpen' : c.type], T.ink.TYPES[c.type])}<button class="tool cl" data-act="pcolorOpen" aria-label="ペンの色"><span class="swc" style="background:${c.color}"></span></button>${b('eraser', T.icon.eraser, '消しゴム')}${b('lasso', T.icon.lasso, 'なげなわ(囲んで選ぶ)')}<button class="tool" data-act="undo" aria-label="元に戻す">${T.icon.undo}</button><button class="tool" data-act="photo" aria-label="写真を貼る">${T.icon.photo}</button>`;
   }
   // 右ページ(メモ)の上: Google と「＋ 予定」「＋ ページ」
   const gbtn = cls => { const g = T.google.label(); return `<button class="gl${cls}" data-act="settings" aria-label="${g.aria}"><span class="mono">GOOGLE</span><span class="jp ${g.cls}">${g.txt}</span></button>`; };

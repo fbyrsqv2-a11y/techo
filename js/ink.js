@@ -222,6 +222,7 @@ T.ink = (function () {
       });
       this.xregions = this.cross();
       this.draw();
+      if (T.lasso) T.lasso.refresh();
     }
     // 見開き: となりのページの書く場所(このページから見た位置)。ページをまたいだ線を、こちらにも描く
     isPage() { return !this.opt.pen && !this.opt.temp && this.page.classList.contains('pg'); }
@@ -275,6 +276,12 @@ T.ink = (function () {
 
     down(e) {
       if (e.button > 0) return;
+      // なげなわ: 指でもペンでも囲む(ボタン・道具の窓の上は除く)
+      if (T.state.tool === 'lasso' && this.isPage() && T.lasso && !this.a) {
+        if (e.target.closest(CONTROLS) || e.target.closest('[data-nodraw]')) return;
+        T.lasso.down(e);
+        return;
+      }
       const pen = e.pointerType === 'pen';
       if (this.a) {
         // 前のペンの「書き終わり」が届かなかったときは、そこで書き終えて次の線を始める(手のひら・2本目の指は無視)
@@ -483,6 +490,9 @@ T.ink = (function () {
   }
   const clearUndo = () => { undoList = []; };
   const relayoutAll = () => layers.forEach(l => l.layout());
+  const redrawAll = () => layers.forEach(l => { if (!l.a) l.draw(); });
+  // 見えているページ(閉じた画面で画面の外にある隣のページは除く)
+  const pageLayers = () => [...layers].filter(l => { if (!l.isPage()) return false; const r = l.page.getBoundingClientRect(); return r.width > 0 && r.right > 1 && r.left < innerWidth - 1; });
   const dropFinger = () => layers.forEach(l => l.dropFinger());
 
   // 手書きのやること(線の集まり)を、一覧に入る小さな絵(SVG)にする
@@ -505,5 +515,5 @@ T.ink = (function () {
     return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"${st.o !== undefined ? ` stroke-opacity="${st.o}"` : ''}/>`).join('')}</svg>`;
   }
 
-  return { Layer, undo, pushUndo, clearUndo, relayoutAll, dropFinger, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut };
+  return { Layer, undo, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut };
 })();

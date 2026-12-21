@@ -620,3 +620,21 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .spread .idx { top: 226px; right: 13px; } .spread .idx .s { flex-basis: 40px; }
 .single .zm { right: 46px; } .single .idx { right: 11px; top: 226px; } .single .idx .s { flex-basis: 38px; }
 @media (max-height: 640px) { #app.spread + .dock, #app.single + .dock { gap: 0; } #app.spread + .dock .tool, #app.single + .dock .tool { height: 28px; } .spread .idx, .single .idx { top: 192px; } .spread .idx .s, .single .idx .s { flex-basis: 32px; } } /* 短い画面: 月のつめを 20px 以上に */
+/* ===== なげなわ(2026-12-21) ===== */
+.lsv { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 25; pointer-events: none; overflow: visible; }
+.lsv path { fill: rgba(242, 106, 27, .06); stroke: var(--o); stroke-width: 1.6; stroke-dasharray: 5 4; }
+.lsbox { position: fixed; z-index: 26; border: 1.5px dashed var(--o); background: rgba(242, 106, 27, .05); touch-action: none; cursor: move; }
+.lsh { position: absolute; width: 12px; height: 12px; background: #fff; border: 1.5px solid var(--o); border-radius: 50%; }
+.lsh::before { content: ''; position: absolute; inset: -10px; } /* 押せる所は広めに */
+.lsh.nw { left: -7px; top: -7px; cursor: nwse-resize; } .lsh.ne { right: -7px; top: -7px; cursor: nesw-resize; }
+.lsh.sw { left: -7px; bottom: -7px; cursor: nesw-resize; } .lsh.se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+.lsbar { position: fixed; z-index: 27; display: flex; padding: 4px; background: #141414; border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+.lsbar button { color: #F3F2EE; font: 500 12.5px var(--jp); padding: 0 11px; height: 32px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.lsbar button + button { border-left: 1px solid #3A3A3A; }
+.lsbar button i { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1.5px #F3F2EE; display: inline-block; }
+.lsbar.colors { flex-wrap: wrap; max-width: 268px; gap: 2px; }
+.lsbar.colors button { width: 36px; height: 32px; padding: 0; justify-content: center; border: 0; }
+.lsbar.colors button i { width: 20px; height: 20px; box-shadow: 0 0 0 1.5px #555; }
+/* 道具が6つ: 月の数字をその下に */
+.spread .idx, .single .idx { top: 260px; }
+@media (max-height: 640px) { #app.spread + .dock .tool, #app.single + .dock .tool { height: 26px; } .spread .idx, .single .idx { top: 212px; } .idx .gap { height: 4px; } }
