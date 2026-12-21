@@ -523,6 +523,40 @@
     });
     dock.addEventListener('pointercancel', () => { dk = null; });
   }
+  // 拡大中: ページが道具箱・つめ・インデックスの下まで広がり、iPhone ではタッチがページに取られることがある。
+  // ふれた所がそのボタンの上なら、ページではなくボタンを押したことにする
+  const OVER = '.dock [data-act], .ttabs [data-act], .idx [data-act]';
+  function overBtn(x, y) {
+    if (Z.k <= 1) return null;
+    for (const b of document.querySelectorAll(OVER)) {
+      if (b.disabled || b.dataset.act === 'photo') continue;
+      const r = b.getBoundingClientRect();
+      if (r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return b;
+    }
+    return null;
+  }
+  function bindOver() {
+    let ov = null;
+    document.addEventListener('pointerdown', e => {
+      const b = overBtn(e.clientX, e.clientY);
+      if (!b || b.contains(e.target)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      ov = { b, id: e.pointerId, x: e.clientX, y: e.clientY };
+    }, true);
+    const done = (e, up) => {
+      if (!ov || e.pointerId !== ov.id) return;
+      const o = ov;
+      ov = null;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!up || !o.b.isConnected || Math.hypot(e.clientX - o.x, e.clientY - o.y) > 14) return;
+      dockSkip = { t: performance.now(), x: e.clientX, y: e.clientY };
+      suppressUntil = 0;
+      act(o.b);
+    };
+    document.addEventListener('pointermove', e => { if (ov && e.pointerId === ov.id) e.stopImmediatePropagation(); }, true);
+    document.addEventListener('pointerup', e => done(e, true), true);
+    document.addEventListener('pointercancel', e => done(e, false), true);
+  }
   function act(el) {
     const a = el.dataset.act, d = el.dataset.d, id = el.dataset.id;
     if (a.startsWith('sh-')) { T.sheets.act(a, el); return; }
@@ -821,6 +855,7 @@
     S.mode = detectMode();
     layerL = new T.ink.Layer(pgL);
     layerR = new T.ink.Layer(pgR);
+    bindOver(); // ほかの pointerdown より先に見る
     // 書いた・めくった操作から出るタップだけを捨てる(次に触れたら元に戻す)
     document.addEventListener('pointerdown', e => {
       touching.set(e.pointerId, performance.now());
