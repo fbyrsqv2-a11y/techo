@@ -607,3 +607,4 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .btn { border-radius: 4px; }
 .tool.pn.on, .tool.er.on { border-radius: 4px; }
 .pb .pgink { position: absolute; inset: 0; pointer-events: none; } /* ページ全体に書ける枠(ToDo・年の左) */
+@media (orientation: landscape) { :root { --sat: 0px; } } /* 横長の画面(開いた画面)では上の余白はない。ホームから戻ったとき iPhone が誤った値を返しても下にずれない */

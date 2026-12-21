@@ -889,6 +889,9 @@
     addEventListener('resize', fixEdges);
     addEventListener('orientationchange', () => setTimeout(fixEdges, 300));
     addEventListener('focusout', () => setTimeout(fixEdges, 300)); // キーボードが閉じたあと
+    const later = () => { fixEdges(); [250, 800, 2000].forEach(ms => setTimeout(fixEdges, ms)); };
+    addEventListener('pageshow', later); // ホームから戻ったとき
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
     if (window.visualViewport) { visualViewport.addEventListener('resize', fixEdges); visualViewport.addEventListener('scroll', fixEdges); }
     let rt, zt, size = screenSize().join('x');
     addEventListener('resize', () => {

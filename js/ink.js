@@ -219,14 +219,38 @@ T.ink = (function () {
         const w0 = +el.dataset.w0 || W0;
         return { key: el.dataset.ink, x: (b.left - r.left) / z, y: (b.top - r.top) / z, w: b.width / z, h: b.height / z, s: b.width / z / w0, free: el.dataset.free, wide: el.classList.contains('pgink') };
       });
+      this.xregions = this.cross();
       this.draw();
+    }
+    // 見開き: となりのページの書く場所(このページから見た位置)。ページをまたいだ線を、こちらにも描く
+    isPage() { return !this.opt.pen && !this.opt.temp && this.page.classList.contains('pg'); }
+    partners() {
+      const app = document.getElementById('app');
+      if (!this.isPage() || !app || !app.classList.contains('spread')) return [];
+      return [...layers].filter(l => l !== this && l.isPage() && l.page.getBoundingClientRect().width > 0);
+    }
+    cross() {
+      const out = [], r = this.r, z = this.z;
+      for (const l of this.partners()) {
+        for (const el of l.page.querySelectorAll('[data-ink]')) {
+          const b = el.getBoundingClientRect(), w0 = +el.dataset.w0 || W0;
+          out.push({ key: el.dataset.ink, x: (b.left - r.left) / z, y: (b.top - r.top) / z, w: b.width / z, h: b.height / z, s: b.width / z / w0 });
+        }
+      }
+      return out;
+    }
+    // 書いている線が、となりのページのどの位置にあたるか
+    mirrors(key) {
+      const out = [];
+      for (const l of this.partners()) for (const g of (l.xregions || [])) if (g.key === key) out.push([l, g]);
+      return out;
     }
     draw() {
       const c = this.ctx;
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, this.cv.width, this.cv.height);
       c.lineCap = 'round'; c.lineJoin = 'round';
-      for (const g of this.regions) {
+      for (const g of this.regions.concat(this.xregions || [])) {
         const arr = T.store.peek('ink:' + g.key);
         if (!arr || !arr.length || !g.s) continue;
         c.setTransform(this.dpr * g.s, 0, 0, this.dpr * g.s, this.dpr * g.x, this.dpr * g.y);
@@ -313,8 +337,12 @@ T.ink = (function () {
     }
     // 書いている線の、いちばん新しい部分だけを描く
     piece() {
-      const a = this.a, g = a.g, q = a.st.p, n = q.length / 2, c = this.ctx;
-      c.setTransform(this.dpr * g.s, 0, 0, this.dpr * g.s, this.dpr * g.x, this.dpr * g.y);
+      this.pieceOn(this.ctx, this.dpr, this.a.g);
+      for (const [l, g] of this.mirrors(this.a.g.key)) this.pieceOn(l.ctx, l.dpr, g);
+    }
+    pieceOn(c, dpr, g) {
+      const a = this.a, q = a.st.p, n = q.length / 2;
+      c.setTransform(dpr * g.s, 0, 0, dpr * g.s, dpr * g.x, dpr * g.y);
       c.lineCap = 'round'; c.lineJoin = 'round';
       c.strokeStyle = c.fillStyle = a.st.c;
       c.lineWidth = a.st.w;
@@ -342,14 +370,26 @@ T.ink = (function () {
     }
     // 書いている途中のマーカー・色鉛筆を、線全体で描きなおす
     live() {
-      const a = this.a, g = a.g, c = this.lctx;
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      c.clearRect(0, 0, this.lv.width, this.lv.height);
-      c.setTransform(this.dpr * g.s, 0, 0, this.dpr * g.s, this.dpr * g.x, this.dpr * g.y);
-      strokeOn(c, a.st, g.s);
-      c.setTransform(1, 0, 0, 1, 0, 0);
+      const a = this.a;
+      for (const [l, g] of [[this, a.g], ...this.mirrors(a.g.key)]) {
+        const c = l.lctx;
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.clearRect(0, 0, l.lv.width, l.lv.height);
+        c.setTransform(l.dpr * g.s, 0, 0, l.dpr * g.s, l.dpr * g.x, l.dpr * g.y);
+        strokeOn(c, a.st, g.s);
+        c.setTransform(1, 0, 0, 1, 0, 0);
+      }
     }
-    clearLive() { this.lctx.setTransform(1, 0, 0, 1, 0, 0); this.lctx.clearRect(0, 0, this.lv.width, this.lv.height); }
+    clearLive() {
+      for (const l of [this, ...this.partners()]) {
+        if (l !== this && l.a) continue;
+        l.lctx.setTransform(1, 0, 0, 1, 0, 0); l.lctx.clearRect(0, 0, l.lv.width, l.lv.height);
+      }
+    }
+    redraw() { // このページと、見開きのとなりのページ
+      if (this.stale) this.layout(); else this.draw();
+      for (const l of this.partners()) if (!l.a) l.draw();
+    }
     // 消える範囲の丸を出す(x, y はページの中の位置)
     circle(x, y) {
       const d = size('eraser') * 2 / this.z; // 画面の上で同じ大きさ
@@ -368,7 +408,7 @@ T.ink = (function () {
       if (!a || a.pen || a.erase) return;
       this.a = null;
       this.clearLive();
-      if (this.stale) this.layout(); else this.draw();
+      this.redraw();
     }
     // 途中で取り消された: 指の線は捨てる(2本指で拡大しはじめたときなど)。ペンと消しゴムはそこまでを残す
     cancel(e) {
@@ -377,7 +417,7 @@ T.ink = (function () {
       if (a.pen || a.erase) { this.finish(); return; }
       this.a = null;
       this.clearLive();
-      if (this.stale) this.layout(); else this.draw();
+      this.redraw();
     }
     finish() {
       const a = this.a;
@@ -395,13 +435,13 @@ T.ink = (function () {
         if (!this.opt.noUndo) pushUndo({ t: 'add', k, st: a.st });
         if (this.opt.onStroke) this.opt.onStroke();
       }
-      if (this.stale) this.layout(); else this.draw();
+      this.redraw();
     }
     // 消しゴム: 触れた所だけ消す(線は切れて残る)。「線ごと」のときは、さわった線を1本まるごと消す
     eraseAt(x, y) {
       let any = false;
       const R = size('eraser') / this.z, line = this.a.line;
-      for (const g of this.regions) {
+      for (const g of this.regions.concat(this.xregions || [])) {
         const k = 'ink:' + g.key, arr = T.store.peek(k);
         if (!arr || !arr.length) continue;
         const lx = (x - g.x) / g.s, ly = (y - g.y) / g.s, r = R / g.s;
@@ -416,7 +456,7 @@ T.ink = (function () {
         }
         if (hit) { T.store.set(k, arr); any = true; }
       }
-      if (any) this.draw();
+      if (any) { this.draw(); for (const l of this.partners()) if (!l.a) l.draw(); }
     }
   }
 
