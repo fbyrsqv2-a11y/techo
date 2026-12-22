@@ -198,24 +198,59 @@
     layerR.layout();
   }
 
-  // 点の方眼を、カレンダーの横線にそろえる。行の高さを割り切れる点の間隔(16px 前後)にして、線の上に点が来るように置く
+  // 点の方眼と罫線をそろえる。左右のページは同じ間隔(--g)・同じ高さ。罫線は方眼の目に乗るように、行の高さを目の数で決める(CSS が --g を使う)
   function snapDots() {
-    for (const pg of [pgL, pgR]) {
-      const pb = pg.querySelector('.pb'), r = pg.getBoundingClientRect(), k = r.height ? pg.offsetHeight / r.height : 1;
-      let ys = [...pb.querySelectorAll('.wk > .row, .mg > .mr')].map(e => e.getBoundingClientRect().top + 0.5 / k);
-      if (ys.length < 2) ys = [...pb.querySelectorAll('.tg > .hr')].map(e => e.getBoundingClientRect().top + 0.5 / k);
-      if (ys.length < 2 || !r.height) { for (const v of ['--dp', '--dx', '--dy']) pg.style.removeProperty(v); continue; }
-      const step = (ys[ys.length - 1] - ys[0]) / (ys.length - 1) * k, p = step / Math.max(1, Math.round(step / 16));
-      const padL = parseFloat(getComputedStyle(pb).paddingLeft) || 0, mod = (a, b) => ((a % b) + b) % b;
-      pg.style.setProperty('--dp', p.toFixed(3) + 'px');
-      pg.style.setProperty('--dx', mod(padL - p / 2, p).toFixed(3) + 'px');
-      pg.style.setProperty('--dy', mod((ys[0] - r.top) * k - p / 2, p).toFixed(3) + 'px');
-      if (pg === pgL && below) { // 閉じた画面の下の帯も、ページの点の続きに
-        const b = below.getBoundingClientRect();
-        below.style.setProperty('--dp', p.toFixed(3) + 'px');
-        below.style.setProperty('--dx', mod(padL - p / 2 + (r.left - b.left) * k, p).toFixed(3) + 'px');
-        below.style.setProperty('--dy', mod((ys[0] - b.top) * k - p / 2, p).toFixed(3) + 'px');
+    for (const e of [pgL, pgR, below]) if (e) for (const v of ['--g', '--gx', '--dx', '--dy', '--dp']) e.style.removeProperty(v);
+    for (const e of app.querySelectorAll('.pb [data-gh]')) { e.style.height = ''; e.removeAttribute('data-gh'); }
+    const r = pgL.getBoundingClientRect();
+    if (!r.height) return;
+    const k = pgL.offsetHeight / r.height, pbL = pgL.querySelector('.pb'), q = s => pbL.querySelector(s);
+    const top = (e, pg = pgL) => (e.getBoundingClientRect().top - pg.getBoundingClientRect().top) * k;
+    const bot = (e, pg = pgL) => (e.getBoundingClientRect().bottom - pg.getBoundingClientRect().top) * k;
+    const B = pgL.offsetHeight - (parseFloat(getComputedStyle(pbL).paddingBottom) || 0);
+    const near = h => h / Math.max(1, Math.round(h / 16)), mod = (a, b) => ((a % b) + b) % b;
+    let A = parseFloat(getComputedStyle(pbL).paddingTop) || 0, g = 16, gx = 0, xo = 0;
+    if (q('.mg > .mr')) { // 月: 横の線は行、縦の線は列。点の縦横の間隔がなるべく同じになる目の数を選ぶ
+      const mg = q('.mg'), mr = q('.mg > .mr'), n = mg.querySelectorAll(':scope > .mr').length;
+      A = top(mr);
+      const rowH = (bot(mg) - A) / n, colW = mr.getBoundingClientRect().width * k / 7;
+      let best = 1e9;
+      for (let a = 3; a <= 10; a++) for (let b = 3; b <= 10; b++) {
+        const py = rowH / a, px = colW / b;
+        if (py < 11 || py > 20 || px < 11 || px > 20) continue;
+        const cost = Math.abs(px / py - 1) + Math.abs(Math.sqrt(px * py) - 16) / 64;
+        if (cost < best) { best = cost; g = py; gx = px; }
       }
+      xo = 0.5;
+    } else if (q('.wk')) { A = top(q('.wk')); g = near((bot(q('.wk')) - A) / 7); } // 週: 7行
+    else if (q('.tg')) { A = top(q('.ad')); g = (B - A - 46) / 30; } // 日: 終日 2目 + 1目 + 0〜24時 24目 + 1目 + TODAY 2目 + やること
+    else if (q('.tdl')) { A = top(q('.tdl')); g = near(B - A); } // ToDo: 見出しと1行が2目
+    else if (q('.yg')) { A = top(q('.yg')); g = (bot(q('.yg')) - A) / 32; } // 年: 4段 × 8目
+    gx = gx || g;
+    for (const pg of [pgL, pgR]) {
+      const padL = parseFloat(getComputedStyle(pg.querySelector('.pb')).paddingLeft) || 0;
+      pg.style.setProperty('--g', g.toFixed(3) + 'px');
+      pg.style.setProperty('--gx', gx.toFixed(3) + 'px');
+      pg.style.setProperty('--dx', mod(padL + xo - gx / 2, gx).toFixed(3) + 'px');
+      pg.style.setProperty('--dy', mod(A + 0.5 - g / 2, g).toFixed(3) + 'px');
+    }
+    // 右のページ(メモ)の見出しの線も目の上に
+    const nh = pgR.offsetHeight && pgR.querySelector('.pb > .nh');
+    if (nh) {
+      const y = bot(nh, pgR) - 0.5, d = A + Math.round((y - A) / g) * g - y;
+      if (Math.abs(d) > 0.2) { nh.style.height = (nh.offsetHeight + d).toFixed(2) + 'px'; nh.setAttribute('data-gh', ''); }
+    }
+    // やることの行は2目。字が2行になった行は4目に
+    for (const ti of app.querySelectorAll('.pb .ti')) {
+      const h = ti.offsetHeight, n = Math.max(2, Math.ceil(h / g - 0.05));
+      if (Math.abs(n * g - h) > 0.2) { ti.style.height = (n * g).toFixed(2) + 'px'; ti.setAttribute('data-gh', ''); }
+    }
+    if (below) { // 閉じた画面の下の帯も、ページの点の続きに
+      const b = below.getBoundingClientRect(), padL = parseFloat(getComputedStyle(pbL).paddingLeft) || 0;
+      below.style.setProperty('--g', g.toFixed(3) + 'px');
+      below.style.setProperty('--gx', gx.toFixed(3) + 'px');
+      below.style.setProperty('--dx', mod(padL + xo - gx / 2 + (r.left - b.left) * k, gx).toFixed(3) + 'px');
+      below.style.setProperty('--dy', mod(A + 0.5 - g / 2 + (r.top - b.top) * k, g).toFixed(3) + 'px');
     }
   }
 

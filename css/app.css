@@ -580,8 +580,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .eb.one { min-height: 16px; }
 .adb .jp { display: block; width: 113.6%; overflow: hidden; text-overflow: ellipsis; }
 /* 点の方眼はカレンダーの横線にそろえる(間隔と位置は app.js の snapDots が決める) */
-.pg { background-size: var(--dp, 16px) var(--dp, 16px), 180px 180px; background-position: var(--dx, 8px) var(--dy, 8px), 0 0; }
-.single .below { background-size: var(--dp, 16px) var(--dp, 16px); background-position: var(--dx, 0) var(--dy, 0); }
+.pg { background-size: var(--gx, 16px) var(--g, 16px), 180px 180px; background-position: var(--dx, 8px) var(--dy, 8px), 0 0; }
+.single .below { background-size: var(--gx, 16px) var(--g, 16px); background-position: var(--dx, 0) var(--dy, 0); }
 
 /* ===== デザイン D9 計器の刻印(2026-12-21): 明るい灰の筐体・オレンジと黄色の点・小さな刻印の字 ===== */
 :root {
@@ -648,3 +648,14 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .lskey { position: fixed; z-index: 28; width: 36px; height: 36px; border-radius: 50%; background: #141414; color: #F3F2EE; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--o), 0 4px 12px rgba(0, 0, 0, .25); }
 .lskey::before { content: ''; position: absolute; inset: -8px; } /* 押せる所は広めに */
 #app.single ~ .lsbar:not(.colors) button { padding: 0 7px; gap: 4px; }
+/* ===== 罫線を点の目に乗せる(2026-12-22): --g は 1目の間隔(app.js の snapDots が決める。左右のページで同じ) ===== */
+.pb .ad { height: calc(var(--g, 16px) * 2); } /* 日: 終日 2目 → 1目あけて 0〜24時 24目 → TODAY 2目 */
+.pb .tg { flex: 0 0 calc(var(--g, 16px) * 324 / 13); margin: calc(var(--g, 16px) * 7 / 13) 0; } /* 上下に1目ずつ */
+.pb .tdh { height: calc(var(--g, 16px) * 2); margin-top: 0; }
+.tdh + .tl { padding: 0; gap: 0; }
+.sh { height: calc(var(--g, 16px) * 2); } /* ToDo: 見出しと1行が2目 */
+.sh ~ .sh { margin-top: var(--g, 16px); }
+.ti { min-height: calc(var(--g, 16px) * 2); }
+.tdl .empty { height: calc(var(--g, 16px) * 2); padding: 0; margin: 0; display: flex; align-items: center; }
+.yg { padding: 0; row-gap: 0; } /* 年: 4段 × 8目。月の名前が2目 */
+.ymh { height: calc(var(--g, 16px) * 2); }
