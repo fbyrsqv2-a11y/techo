@@ -168,6 +168,10 @@ T.pics = (function () {
     const d = e.target.closest && e.target.closest('.pb .pic');
     if (d && e.target.closest('.pic-h')) { start(e, d, 'size'); return; }
     if (d && e.target.closest('.pic-x')) return; // 外すのはクリックで
+    if (d && e.pointerType !== 'pen') { // ロックした写真: 動かさず、鍵を出す(鍵を押すと解除)
+      const q = list(d.parentElement.dataset.ink).find(x => x.id === d.dataset.pic);
+      if (q && q.lk) { e.preventDefault(); e.stopPropagation(); if (sel) deselect(); if (T.lasso) T.lasso.showKeys([q.lk], e.pointerId); T.app.suppressClick(700); return; }
+    }
     if (d && e.pointerType !== 'pen' && !(e.pointerType === 'touch' && T.app.penActive())) {
       // 拡大中: 選んでいない写真はつかまない(指はページを動かす)。動かさずに離したら選ぶ
       if (d !== sel && document.getElementById('app').classList.contains('zoomed')) {

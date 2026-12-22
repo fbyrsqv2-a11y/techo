@@ -4,6 +4,8 @@
    ・なげなわのまま空いた所を長押しすると「貼り付け」(ほかのページにも貼れる)
    ・動かした・貼った線と写真は、置いた先の書く場所(日付)に付けかえる。見開きでは左右のページをまたげる
    ・位置は画面の上の座標(client)で計算し、書く場所の座標(左上から、幅 408 基準)に直して持つ
+   ・「ロック」: 選んだものを動かせない・消せない・選べないようにする。なげなわで触れる(タップ・囲む)か、写真に指で触れると
+     鍵が出て、鍵を押すと解除(解除したものを選んだ状態にする)
    ・どの操作も「元に戻す」で戻せる(操作の前の、見えている場所の線と写真を丸ごと覚えておく) */
 'use strict';
 T.lasso = (function () {
@@ -14,6 +16,7 @@ T.lasso = (function () {
   let clip = null;       // 切り取り・コピーしたもの { items: [{ kind, o, src }]} 位置は四角の左上からの画面の長さ(拡大前)
   let box = null, bar = null;
   let op = null;         // 動かす・大きさを変える途中
+  let keys = [];         // 出している鍵 [{ id, el }]
   let ate = null;        // 選ぶのをやめた指(そのタップは下に渡さない)
   const eat = () => T.app.suppressClick(700);
 
@@ -139,7 +142,8 @@ T.lasso = (function () {
     clearTimeout(p.timer);
     hideSvg();
     if (!p.moved && ate === p.id) eat(); // 選ぶのをやめるために押したので、下の行(予定の入力など)は開かない
-    if (!p.moved || p.pts.length < 3) return;
+    if (!p.moved) { const id = lockedAt(p.x0, p.y0); if (id) { eat(); showKeys([id]); } return; }
+    if (p.pts.length < 3) return;
     T.app.suppressClick();
     pick(p.pts);
   }
@@ -156,19 +160,21 @@ T.lasso = (function () {
 
   // 囲んだ中の線と写真を選ぶ
   function pick(poly) {
-    const R = regs(), items = [];
+    const R = regs(), items = [], locked = new Set();
+    const take = (it) => { if (it.o.lk) locked.add(it.o.lk); else items.push(it); };
     for (const [key, g] of R) {
       for (const st of (peekInk(key) || [])) {
         const p = st.p;
-        for (let i = 0; i < p.length; i += 2) if (inside(poly, g.ox + p[i] * g.k, g.oy + p[i + 1] * g.k)) { items.push({ kind: 'ink', key, o: st }); break; }
+        for (let i = 0; i < p.length; i += 2) if (inside(poly, g.ox + p[i] * g.k, g.oy + p[i + 1] * g.k)) { take({ kind: 'ink', key, o: st }); break; }
       }
       for (const im of (peekImg(key) || [])) {
         const x0 = g.ox + im.x * g.k, y0 = g.oy + im.y * g.k, x1 = x0 + im.w * g.k, y1 = y0 + im.h * g.k;
         const pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1], [(x0 + x1) / 2, (y0 + y1) / 2]];
-        if (pts.some(q => inside(poly, q[0], q[1])) || poly.some(q => q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1)) items.push({ kind: 'img', key, o: im });
+        if (pts.some(q => inside(poly, q[0], q[1])) || poly.some(q => q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1)) take({ kind: 'img', key, o: im });
       }
     }
     if (items.length) select(items);
+    else if (locked.size) showKeys([...locked]); // ロックしたものだけ囲んだ: 鍵を出す
   }
 
   // ---------- 選んだ四角と帯 ----------
@@ -194,7 +200,7 @@ T.lasso = (function () {
   const btn = (a, label, extra = '') => `<button type="button" data-ls="${a}"${extra}>${label}</button>`;
   function barMain() {
     const hasInk = sel && sel.items.some(it => it.kind === 'ink');
-    bar.innerHTML = btn('cut', '切り取り') + btn('copy', 'コピー') + btn('del', '削除') + (hasInk ? btn('color', '<i></i>色') : '');
+    bar.innerHTML = btn('cut', '切り取り') + btn('copy', 'コピー') + btn('del', '削除') + (hasInk ? btn('color', '<i></i>色') : '') + btn('lock', T.icon.lock + 'ロック');
     bar.classList.remove('colors');
     const i = bar.querySelector('[data-ls=color] i'); if (i) i.style.background = (sel.items.find(it => it.kind === 'ink') || {}).o.c;
   }
@@ -205,6 +211,7 @@ T.lasso = (function () {
   }
   // 四角と帯を、選んでいるものに合わせて置きなおす(拡大・画面の大きさが変わったときも)
   function refresh() {
+    placeKeys();
     if (!sel || !box) return;
     const b = bbox(sel.items, regs());
     if (!b) { clear(); return; }
@@ -216,7 +223,8 @@ T.lasso = (function () {
     Object.assign(box.style, { display: '', left: x0 + 'px', top: y0 + 'px', width: (x1 - x0) + 'px', height: (y1 - y0) + 'px' });
     bar.style.display = '';
     const bw = bar.offsetWidth, bh = bar.offsetHeight;
-    let bx = Math.max(6, Math.min(innerWidth - bw - 60, x0)), by = y0 - bh - 10;
+    const dk = document.querySelector('.dock'), lim = dk ? dk.getBoundingClientRect().left - 6 : innerWidth - 60; // 道具の列にかからないように
+    let bx = Math.max(6, Math.min(lim - bw, x0)), by = y0 - bh - 10;
     if (by < 50) by = y1 + 10; // 上に入らなければ下に
     if (by + bh > innerHeight - 6) by = Math.max(50, y0 + 10);
     Object.assign(bar.style, { left: bx + 'px', top: by + 'px' });
@@ -335,6 +343,7 @@ T.lasso = (function () {
     else if (a === 'del') remove();
     else if (a === 'color') barColors();
     else if (a === 'c') recolor(b.dataset.c);
+    else if (a === 'lock') lock();
   }
   function copy() {
     const R = regs(), z = zoomNow(), [bx, by] = sel.b;
@@ -379,7 +388,8 @@ T.lasso = (function () {
     bar.innerHTML = btn('paste', '貼り付け');
     bar.classList.remove('colors');
     bar.style.display = '';
-    Object.assign(bar.style, { left: Math.max(6, Math.min(innerWidth - bar.offsetWidth - 60, x - bar.offsetWidth / 2)) + 'px', top: Math.max(50, y - bar.offsetHeight - 14) + 'px' });
+    const dk = document.querySelector('.dock'), lim = dk ? dk.getBoundingClientRect().left - 6 : innerWidth - 60;
+    Object.assign(bar.style, { left: Math.max(6, Math.min(lim - bar.offsetWidth, x - bar.offsetWidth / 2)) + 'px', top: Math.max(50, y - bar.offsetHeight - 14) + 'px' });
     bar.onpointerup = e => {
       if (!e.target.closest('[data-ls=paste]')) return;
       e.stopPropagation();
@@ -423,13 +433,88 @@ T.lasso = (function () {
     if (items.length) select(items); else clear();
   }
 
+  // ---------- ロック ----------
+  function lock() {
+    const R = regs(), s = snapshot(R), ks = { ink: new Set(), img: new Set() }, id = T.uid();
+    for (const it of sel.items) { it.o.lk = id; ks[it.kind].add(it.key); }
+    pushUndo(s);
+    save(ks);
+    clear();
+    T.toast('ロックしました。なげなわで触れると鍵が出て、押すと解除できます');
+  }
+  // ロックの仲間(同じ id)を、見えている場所から集める
+  function group(id, R) {
+    const out = [];
+    for (const key of R.keys()) {
+      for (const st of (peekInk(key) || [])) if (st.lk === id) out.push({ kind: 'ink', key, o: st });
+      for (const im of (peekImg(key) || [])) if (im.lk === id) out.push({ kind: 'img', key, o: im });
+    }
+    return out;
+  }
+  // 画面の点の下にあるロックしたもの(線は近く 12px まで)
+  function lockedAt(x, y) {
+    const R = regs();
+    for (const [key, g] of R) {
+      for (const im of (peekImg(key) || [])) if (im.lk) {
+        const x0 = g.ox + im.x * g.k, y0 = g.oy + im.y * g.k;
+        if (x >= x0 && x <= x0 + im.w * g.k && y >= y0 && y <= y0 + im.h * g.k) return im.lk;
+      }
+      for (const st of (peekInk(key) || [])) if (st.lk) {
+        const p = st.p, r = 12 + (st.w || 2) * g.k / 2;
+        for (let i = 0; i < p.length; i += 2) if (Math.hypot(g.ox + p[i] * g.k - x, g.oy + p[i + 1] * g.k - y) <= r) return st.lk;
+      }
+    }
+    return null;
+  }
+  let keepId = null;     // 鍵を出したタッチ(そのタッチでは消さない)
+  function showKeys(ids, pid = null) {
+    hideKeys();
+    keepId = pid;
+    clear();
+    for (const id of ids) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'lskey';
+      el.dataset.nodraw = '';
+      el.setAttribute('aria-label', 'ロックを解除');
+      el.innerHTML = T.icon.lock;
+      el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
+      el.addEventListener('pointerup', e => { e.stopPropagation(); T.app.suppressClick(); unlock(id); });
+      document.body.appendChild(el);
+      keys.push({ id, el });
+    }
+    placeKeys();
+  }
+  function placeKeys() {
+    if (!keys.length) return;
+    const R = regs();
+    for (const k of keys) {
+      const b = bbox(group(k.id, R), R);
+      if (!b) { k.el.style.display = 'none'; continue; }
+      const x = Math.min(innerWidth - 60, Math.max(6, b[2] + 4)), y = Math.max(50, b[1] - 46); // 押す所(まわり8px)が、ものに重ならない位置
+      Object.assign(k.el.style, { display: '', left: x + 'px', top: y + 'px' });
+    }
+  }
+  function hideKeys() { keys.forEach(k => k.el.remove()); keys = []; }
+  function unlock(id) {
+    const R = regs(), s = snapshot(R), items = group(id, R), ks = { ink: new Set(), img: new Set() };
+    for (const it of items) { delete it.o.lk; ks[it.kind].add(it.key); }
+    pushUndo(s);
+    save(ks);
+    hideKeys();
+    if (items.length) select(items);
+    T.toast('ロックを解除しました');
+  }
+
   // 四角と帯の外にさわったら選ぶのをやめる(なげなわのままなら、そのまま次を囲める)
   document.addEventListener('pointerdown', e => {
+    let hid = false;
+    if (keys.length && !e.target.closest('.lskey') && e.pointerId !== keepId) { hideKeys(); hid = true; }
+    ate = hid ? e.pointerId : null;
     if (!box && !bar) return;
     if ((box && box.contains(e.target)) || (bar && bar.contains(e.target))) return;
-    ate = null;
     if (sel || (bar && bar.style.display !== 'none')) { if (bar) bar.onpointerup = null; clear(); ate = e.pointerId; }
   }, true);
 
-  return { down, clear, refresh, active: () => !!sel, hasClip: () => !!clip, _sel: () => sel };
+  return { down, clear: () => { clear(); hideKeys(); }, refresh, showKeys, active: () => !!sel, hasClip: () => !!clip, _sel: () => sel };
 })();

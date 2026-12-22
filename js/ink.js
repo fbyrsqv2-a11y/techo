@@ -456,6 +456,7 @@ T.ink = (function () {
         let hit = false;
         for (let i = arr.length - 1; i >= 0; i--) {
           const old = arr[i];
+          if (old.lk) continue; // ロックした線は消さない
           const news = line ? (near(old, lx, ly, r) ? [] : null) : cut(old, lx, ly, r);
           if (!news) continue;
           arr.splice(i, 1, ...news);

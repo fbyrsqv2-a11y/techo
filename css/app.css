@@ -643,3 +643,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .tb .npg { margin: 0; white-space: nowrap; }
 .npg .mono { white-space: nowrap; }
 .npg .npa { width: auto; padding: 0 8px; font-size: 12px; color: var(--g1); white-space: nowrap; }
+/* なげなわのロック(2026-12-22) */
+.lsbar button svg { flex-shrink: 0; }
+.lskey { position: fixed; z-index: 28; width: 36px; height: 36px; border-radius: 50%; background: #141414; color: #F3F2EE; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--o), 0 4px 12px rgba(0, 0, 0, .25); }
+.lskey::before { content: ''; position: absolute; inset: -8px; } /* 押せる所は広めに */
+#app.single ~ .lsbar:not(.colors) button { padding: 0 7px; gap: 4px; }
