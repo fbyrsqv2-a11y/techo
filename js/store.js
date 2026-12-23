@@ -4,6 +4,7 @@ T.store = (function () {
   let db = null;
   const mem = Object.create(null);
   const timers = Object.create(null);
+  const vers = Object.create(null); // 中身を変えた回数(写しが古くなったかを見る)
   const LS = 'techo:';
   const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   const os = mode => db.transaction('kv', mode).objectStore('kv');
@@ -34,10 +35,12 @@ T.store = (function () {
     return mem[key];
   }
   const peek = key => mem[key];
+  const ver = key => vers[key] || 0;
 
   // 書き込みは 0.3 秒まとめてから
   function set(key, val) {
     mem[key] = val;
+    vers[key] = ver(key) + 1;
     clearTimeout(timers[key]);
     timers[key] = setTimeout(() => write(key), 300);
   }
@@ -92,5 +95,5 @@ T.store = (function () {
     }
   }
 
-  return { init, get, peek, set, temp, drop, flushAll, dump, restore };
+  return { init, get, peek, ver, set, temp, drop, flushAll, dump, restore };
 })();

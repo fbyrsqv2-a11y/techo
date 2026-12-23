@@ -28,6 +28,22 @@ T.pics = (function () {
     await Promise.all(lists.flat().map(p => T.store.get('pic:' + p.id)));
   }
 
+  // めくる写し用: 写真を先に読み終えておく(新しいものから 8枚まで)
+  const bank = new Map();
+  async function warm(keys) {
+    const ids = [...new Set(keys.flatMap(k => list(k).map(p => p.id)))].filter(id => T.store.peek('pic:' + id));
+    await Promise.all(ids.map(id => {
+      const src = T.store.peek('pic:' + id), old = bank.get(id);
+      if (old && old.src === src) return null;
+      const im = new Image();
+      im.src = src;
+      bank.set(id, im);
+      return im.decode().catch(() => {});
+    }));
+    while (bank.size > Math.max(8, ids.length)) bank.delete(bank.keys().next().value);
+  }
+  const image = d => [bank.get(d.dataset.pic), d.querySelector('img')].find(im => im && im.complete && im.naturalWidth) || null;
+
   // 場所の中での位置(margin-top の % は幅に対する割合なので、縦も幅を基準にできる)
   function put(d, p, el) {
     d.style.left = pct(p.x, el);
@@ -296,5 +312,5 @@ T.pics = (function () {
   document.addEventListener('dragover', dragover);
   document.addEventListener('drop', drop);
 
-  return { preload, render, renderAll, purge, pick, del, add, deselect, shrink, isImage };
+  return { warm, image, preload, render, renderAll, purge, pick, del, add, deselect, shrink, isImage };
 })();

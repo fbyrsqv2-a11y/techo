@@ -65,20 +65,31 @@ p { margin: 0; }
 canvas.ink { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; mix-blend-mode: multiply; } /* マーカーが字の下に透けて見えるように */
 .erc { position: absolute; z-index: 5; border-radius: 50%; border: 1.5px solid rgba(30, 30, 30, .75); background: rgba(255, 255, 255, .35); box-shadow: 0 0 0 1px rgba(255, 255, 255, .8); pointer-events: none; }
 .fold, .below { display: none; }
-/* 指でめくる: 紙が角から折れ返る(折れ線で表を切り、裏を折り返して重ねる。動きは JS) */
-.vp.turning .track { transition: none !important; }
-.turnhold { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none; } /* めくる間、指の下にあった部分を残しておく所 */
-.turnl { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
-.turnl > div { position: absolute; }
-.turnl .snap { position: absolute !important; left: 0; top: 0; width: 100% !important; height: 100%; margin: 0; transform: none !important; }
-.turnl .face { position: absolute; inset: 0; overflow: hidden; background: var(--paper); }
-.turnl .face.bk { transform-origin: 0 0; }
+/* 指でめくる: 紙が角から折れ返る。動かすのは位置・向き・濃さだけ(形の変わる切り抜き・重ね方・ぼかしは重いので使わない)
+   .half = 折れ線を右の辺にした大きな四角(はみ出しを隠す)。中の .inv で向きを戻すので、ページが折れ線で切れて見える */
+/* めくる間は本物の手書きを隠す(写しが全部を受けもつ) */
+.vp.turning .zm canvas.ink { visibility: hidden; }
+.stage { visibility: hidden; transform: none !important; transition: none !important; pointer-events: none; } /* 裏でページを組む所 */
+.turnhold { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none; } /* 指の下にあった部分を残しておく所 */
+.turnl { position: absolute; inset: 0; z-index: 6; overflow: hidden; pointer-events: none; }
+.tunder, .tsheet { position: absolute; z-index: 0; } /* 重なりをそれぞれ閉じる(ないと、下のページの影が紙の上に出る) */
+.tunder { overflow: hidden; }
+.half, .inv, .face.fr, .face.bk { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.half { overflow: hidden; will-change: transform; }
+.inv { will-change: transform; }
+.turnl .face { overflow: hidden; background: var(--paper); }
+.rim { position: absolute; left: 0; top: 0; box-shadow: 0 0 6px rgba(0, 0, 0, .32); } /* 折り返した紙のふちの影 */
 .turnl .face.blank { background-image: var(--dots), var(--grain); background-size: 16px 16px, 180px 180px; background-position: 8px 8px, 0 0; }
-.turnl .flap { position: absolute; inset: 0; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .3)); } /* 折り返した紙のふちの影 */
-.turnl .tbd { position: absolute; left: 0; top: 0; z-index: 9; transform-origin: 0 0; pointer-events: none; }
-.turnl .tbd.fs { background: linear-gradient(90deg, rgba(0, 0, 0, .2), rgba(0, 0, 0, .05) 45%, rgba(0, 0, 0, 0)); }
-.turnl .tbd.us { background: linear-gradient(90deg, rgba(0, 0, 0, .34), rgba(0, 0, 0, .1) 25%, rgba(0, 0, 0, 0)); }
-.turnl .tbd.bs { background: linear-gradient(90deg, rgba(0, 0, 0, .14), rgba(255, 255, 255, .35) 16%, rgba(255, 255, 255, .08) 50%, rgba(0, 0, 0, .05)); }
+.tbd { position: absolute; left: 0; top: 0; z-index: 9; width: 100px; transform-origin: 0 0; will-change: transform, opacity; }
+.tbd.fs { background: linear-gradient(90deg, rgba(0, 0, 0, .2), rgba(0, 0, 0, .05) 45%, rgba(0, 0, 0, 0)); }
+.tbd.us { background: linear-gradient(90deg, rgba(0, 0, 0, .34), rgba(0, 0, 0, .1) 25%, rgba(0, 0, 0, 0)); }
+.tbd.bs { background: linear-gradient(90deg, rgba(0, 0, 0, .14), rgba(255, 255, 255, .35) 16%, rgba(255, 255, 255, .08) 50%, rgba(0, 0, 0, .05)); }
+/* 写し: マーカー(.un)は字の下、ほかの線(.ov)は字の上。z-index: 0 で写しごとに重なりを閉じる(ないと、前のページの手書きだけが、めくれてくる紙の上に出る) */
+.pg.snap { position: absolute; left: 0; top: 0; width: 100% !important; height: 100%; margin: 0; z-index: 0; }
+.stamped > .pb { z-index: 1; }
+canvas.sk { position: absolute; pointer-events: none; }
+canvas.sk.un { z-index: 0; }
+canvas.sk.ov { z-index: 2; }
 
 /* 開いた画面 = 見開き(上に見出しのつめ、右に月のつめの場所をあける) */
 .spread .track { padding: 34px 38px 6px 10px; }
@@ -383,14 +394,14 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .pp .pv { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; border: 1px solid var(--rule); }
 
 /* ---------- 表紙(黒い布張り + 赤いゴムバンド)。見開き = 裏表紙・背表紙・表表紙で画面いっぱい ---------- */
-.cover { position: fixed; inset: 0; z-index: 40; cursor: pointer; touch-action: none; perspective: 2400px; background: transparent; }
+.cover { position: fixed; inset: 0; z-index: 40; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; perspective: 2400px; background: transparent; }
 .bk2 { position: absolute; inset: 0; display: flex; transform-style: preserve-3d; }
-.cvp { position: relative; overflow: hidden; background-color: #232220; background-repeat: no-repeat; transition: opacity .5s; }
+.cvp { position: relative; overflow: hidden; background-color: #232220; background-repeat: no-repeat; }
 .cloth, .cvp.back, .cvp.spine, .front .fr {
   background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, .03) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px);
 }
 .cvp.back, .cvp.front { flex: 1; }
-.cvp.front { overflow: visible; background: none; transform-origin: left center; transform-style: preserve-3d; transition: transform .6s cubic-bezier(.4, 0, .2, 1); }
+.cvp.front { overflow: visible; background: none; transform-origin: left center; transform-style: preserve-3d; }
 .front .face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; background-color: #232220; background-repeat: no-repeat; }
 .front .ep { transform: rotateY(180deg); background: var(--paper); box-shadow: inset -18px 0 24px -12px rgba(0, 0, 0, .25); } /* 表紙の裏(見返し) */
 /* 背表紙: 平らな帯。表紙より少しだけ濃く、境に細い線(ミニマル) */
@@ -406,13 +417,13 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .cover.noband .band { display: none; }
 /* 画像の表紙: 1枚の画像を裏表紙・背・表表紙にまたがって出す(位置は JS で合わせる)。字は消して、ゴムバンドは残す */
 .cover.img .cv-in, .cover.img .bmark, .cover.img .sp-t { display: none; }
-/* 開く: 表表紙が背を軸に左へめくれる。裏表紙と背は消える */
-.cover.open { pointer-events: none; }
-.cover.open .front { transform: rotateY(-180deg); }
-.cover.open .back, .cover.open .spine { opacity: 0; }
-.cover.gone { opacity: 0; transition: opacity .25s; }
-.cover.drag .front, .cover.drag .cvp { transition: none; }
-@media (prefers-reduced-motion: reduce) { .cover.open .front { transform: none; opacity: 0; } }
+/* 開く: 表表紙が背を軸に左へめくれる。裏(見返し)は、下にくる左のページの写し → 下りたらそのまま左のページになる(動きは JS) */
+.cvsh { position: absolute; left: calc(50% + 17px); right: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .38), rgba(0, 0, 0, .12) 45%, rgba(0, 0, 0, .04)); will-change: opacity; } /* 開いていく間、右のページに落ちる影 */
+.epin { position: absolute; inset: 0; overflow: hidden; background: var(--desk); }
+.epin .vp { position: absolute; flex: none; }
+.ep canvas { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.epsh { position: absolute; inset: 0; z-index: 9; opacity: 0; background: linear-gradient(270deg, rgba(0, 0, 0, .45), rgba(0, 0, 0, .16) 50%, rgba(0, 0, 0, .1)); will-change: opacity; }
+.cover.gone { opacity: 0; pointer-events: none; transition: opacity .2s; }
 /* 閉じた画面(縦): 表表紙だけを画面いっぱい。左に背のきわを少し */
 @media (orientation: portrait) and (max-width: 999px) {
   .cvp.back { display: none; }
@@ -421,6 +432,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
   .cv-in { padding: 36px 30px 30px 34px; }
   .cv-y { font-size: 104px; }
   .band { right: 48px; }
+  .cvsh { left: 14px; }
 }
 
 /* ---------- 入力のカード ---------- */

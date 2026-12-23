@@ -469,6 +469,69 @@ T.ink = (function () {
     }
   }
 
+  // めくる写しに手書きを描く。src: 場所を測るページ(画面に組んであるもの)、dst: 写し、x0〜x1: 写す範囲(ページの左から)
+  // 画面のキャンバスは紙に掛け合わせる重ね方(multiply)で、動かすと重い。写しでは、紙の色を先に掛けた色で描き、
+  // マーカーは字の下・ほかの線は字の上のキャンバスに分ける(見え方は同じ)
+  function stamp(src, dst, x0 = 0, x1 = src.offsetWidth) {
+    const r = src.getBoundingClientRect(), z = r.width / src.offsetWidth || 1, W = src.offsetWidth, H = src.offsetHeight;
+    if (!r.width) return;
+    const spread = T.state.mode === 'spread';
+    const pages = spread ? [...src.parentNode.children].filter(e => e.classList.contains('pg') && e.offsetWidth) : [src]; // 見開き: となりからまたいできた線も
+    const paper = (getComputedStyle(src).backgroundColor.match(/[\d.]+/g) || [255, 255, 255]).slice(0, 3).map(Number);
+    const hex2 = v => Math.round(v).toString(16).padStart(2, '0');
+    const tint = c => '#' + [1, 3, 5].map((i, j) => hex2(parseInt(c.slice(i, i + 2), 16) * paper[j] / 255)).join('');
+    const under = [], over = [], box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const pg of pages) for (const el of pg.querySelectorAll('[data-ink]')) {
+      const arr = T.store.peek('ink:' + el.dataset.ink);
+      if (!arr || !arr.length) continue;
+      const b = el.getBoundingClientRect(), s = b.width / z / (+el.dataset.w0 || W0), x = (b.left - r.left) / z, y = (b.top - r.top) / z;
+      if (!s) continue;
+      for (const st of arr) {
+        const q = bbox(st), m = (st.w || 1) * s + 2;
+        const bx = [x + q[0] * s - m, y + q[1] * s - m, x + q[2] * s + m, y + q[3] * s + m];
+        if (bx[2] < x0 || bx[0] > x1 || bx[3] < 0 || bx[1] > H) continue;
+        for (const i of [0, 1]) { box[i] = Math.min(box[i], bx[i]); box[i + 2] = Math.max(box[i + 2], bx[i + 2]); }
+        (st.t === 'm' ? under : over).push({ x, y, s, c0: st.c, st: Object.assign({}, st, { c: tint(st.c) }) });
+      }
+    }
+    if (!under.length && !over.length) return;
+    const X = Math.max(Math.floor(x0), Math.floor(box[0]), 0), Y = Math.max(0, Math.floor(box[1]));
+    const w = Math.min(Math.ceil(x1), Math.ceil(box[2]), Math.ceil(W)) - X, h = Math.min(H, Math.ceil(box[3])) - Y;
+    if (w <= 0 || h <= 0) return;
+    const k = pixelRatio(W, H);
+    const sheet = (cls, f) => {
+      const cv = document.createElement('canvas');
+      cv.className = 'sk ' + cls;
+      cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      cv.style.cssText = `left:${X}px;top:${Y}px;width:${w}px;height:${h}px`;
+      const c = cv.getContext('2d');
+      f(c, list => { for (const g of list) { c.setTransform(k * g.s, 0, 0, k * g.s, k * (g.x - X), k * (g.y - Y)); strokeOn(c, g.st, g.s); } });
+      dst.appendChild(cv);
+    };
+    if (under.length) sheet('un', (c, draw) => draw(under));
+    // 写真の上に書いた線は、写真に掛け合わせて描く(写真ごとキャンバスに写す)
+    const pics = [...src.querySelectorAll('.pic')].map(e => {
+      const b = e.getBoundingClientRect(), g = e.parentNode.getBoundingClientRect(), q = v => (v - r.left) / z, p = v => (v - r.top) / z;
+      return { im: T.pics.image(e), at: [q(b.left), p(b.top), b.width / z, b.height / z], cut: [q(Math.max(b.left, g.left)), p(Math.max(b.top, g.top)), (Math.min(b.right, g.right) - Math.max(b.left, g.left)) / z, (Math.min(b.bottom, g.bottom) - Math.max(b.top, g.top)) / z] };
+    }).filter(p => p.im && p.cut[2] > 0 && p.cut[3] > 0 && p.cut[0] < X + w && p.cut[0] + p.cut[2] > X && p.cut[1] < Y + h && p.cut[1] + p.cut[3] > Y);
+    if (over.length || pics.length) sheet('ov', (c, draw) => {
+      draw(over);
+      for (const p of pics) {
+        c.save();
+        c.setTransform(k, 0, 0, k, -k * X, -k * Y);
+        c.beginPath();
+        c.rect(...p.cut);
+        c.clip();
+        c.drawImage(p.im, ...p.at);
+        c.globalCompositeOperation = 'multiply';
+        const raw = l => l.map(g => Object.assign({}, g, { st: Object.assign({}, g.st, { c: g.c0 }) }));
+        draw(raw(under));
+        draw(raw(over));
+        c.restore();
+      }
+    });
+  }
+
   function pushUndo(op) { undoList.push(op); if (undoList.length > 300) undoList.shift(); }
   function undo() {
     const op = undoList.pop();
@@ -516,5 +579,5 @@ T.ink = (function () {
     return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"${st.o !== undefined ? ` stroke-opacity="${st.o}"` : ''}/>`).join('')}</svg>`;
   }
 
-  return { Layer, undo, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut };
+  return { Layer, undo, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut };
 })();
