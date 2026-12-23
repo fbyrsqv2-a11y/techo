@@ -587,7 +587,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 :root {
   --paper: #E4E2DC; --desk: #E4E2DC; --ink: #141414; --g1: #4A4945; --g2: #6F6D67; --g3: #9C998F;
   --rule: #CFCCC5; --rule2: #D8D6CF; --fold: #CBC8C0; --dot: #B4B1A9;
-  --dots: radial-gradient(#B4B1A9 1px, transparent 1.3px);
+  --dots: radial-gradient(#B4B1A9 .5px, transparent .8px);
   --red: #F26A1B; --o: #F26A1B; --y: #F5C400; --pad: #141414; --pad-ink: #F3F2EE;
   --lab: 'M PLUS 1 Code', 'Barlow Condensed', monospace; --title: 'Noto Sans JP', sans-serif;
 }
