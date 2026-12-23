@@ -3,7 +3,7 @@
 (function () {
   const S = T.state;
   const COVER = 'techo-cover'; // 表紙を出さないときだけ 'off'(読み込みを待たずに決めたいので localStorage に置く)
-  let app, vp, track, pgL, pgR, bodyL, bodyR, below, ttabs, idx, layerL, layerR;
+  let app, vp, track, pgL, pgR, bodyL, bodyR, ttabs, tools, idx, layerL, layerR;
   let dock = null, zm = null, pinch = null, suppressUntil = 0, dockSkip = null, lastPen = -1e9, tok = 0, lastKeys = '', shownDay = '', pop = null, soon = 0;
   const touching = new Map(); // いま画面にふれている指・ペン(id → ふれた時刻)
 
@@ -188,12 +188,12 @@
     if (T.lasso) T.lasso.clear();
     app.className = `${S.mode} side-${S.side} v-${S.view}${V.full ? ' full' : ''}`;
     dock.innerHTML = T.views.dock();
-    bodyL.innerHTML = V.left(c);
-    bodyR.innerHTML = V.right(c);
+    bodyL.innerHTML = V.left(c) + T.views.foot(c, 'L');
+    bodyR.innerHTML = V.right(c) + T.views.foot(c, 'R');
     T.pics.render(bodyL);
     T.pics.render(bodyR);
-    below.innerHTML = c.single && !V.full ? belowHtml() : '';
     ttabs.innerHTML = T.views.topTabs(S.view); // 開いた画面も閉じた画面も、上のつめ
+    tools.innerHTML = T.views.tools(c);
     idx.innerHTML = T.views.index(c);
     relayout();
     const r = shownRange();
@@ -226,14 +226,14 @@
 
   function relayout() {
     fit(bodyL);
-    snapDots(pgL, pgR, below);
+    snapDots(pgL, pgR);
     layerL.layout();
     layerR.layout();
   }
 
   // 点の方眼と罫線をそろえる。左右のページは同じ間隔(--g)・同じ高さ。罫線は方眼の目に乗るように、行の高さを目の数で決める(CSS が --g を使う)
-  function snapDots(pgL, pgR, below) {
-    for (const e of [pgL, pgR, below]) if (e) for (const v of ['--g', '--gx', '--dx', '--dy', '--dp']) e.style.removeProperty(v);
+  function snapDots(pgL, pgR) {
+    for (const e of [pgL, pgR]) for (const v of ['--g', '--gx', '--dx', '--dy', '--dp']) e.style.removeProperty(v);
     for (const pg of [pgL, pgR]) for (const e of pg.querySelectorAll('.pb [data-gh]')) { e.style.height = ''; e.removeAttribute('data-gh'); }
     const r = pgL.getBoundingClientRect();
     if (!r.height) return;
@@ -256,7 +256,7 @@
       }
       xo = 0.5;
     } else if (q('.wk')) { A = top(q('.wk')); g = near((bot(q('.wk')) - A) / 7); } // 週: 7行
-    else if (q('.tg')) { A = top(q('.ad')); g = (B - A - 46) / 30; } // 日: 終日 2目 + 1目 + 0〜24時 24目 + 1目 + TODAY 2目 + やること
+    else if (q('.tg')) { A = top(q('.ad')); g = (B - A - 62) / 30; } // 日: 終日 2目 + 1目 + 0〜24時 24目 + 1目 + TODAY 2目 + やること3行
     else if (q('.tdl')) { A = top(q('.tdl')); g = near(B - A); } // ToDo: 見出しと1行が2目
     else if (q('.yg')) { A = top(q('.yg')); g = (bot(q('.yg')) - A) / 32; } // 年: 4段 × 8目
     gx = gx || g;
@@ -277,13 +277,6 @@
     for (const ti of pgL.querySelectorAll('.pb .ti')) {
       const h = ti.offsetHeight, n = Math.max(2, Math.ceil(h / g - 0.05));
       if (Math.abs(n * g - h) > 0.2) { ti.style.height = (n * g).toFixed(2) + 'px'; ti.setAttribute('data-gh', ''); }
-    }
-    if (below) { // 閉じた画面の下の帯も、ページの点の続きに
-      const b = below.getBoundingClientRect(), padL = parseFloat(getComputedStyle(pbL).paddingLeft) || 0;
-      below.style.setProperty('--g', g.toFixed(3) + 'px');
-      below.style.setProperty('--gx', gx.toFixed(3) + 'px');
-      below.style.setProperty('--dx', mod(padL + xo - gx / 2 + (r.left - b.left) * k, gx).toFixed(3) + 'px');
-      below.style.setProperty('--dy', mod(A + 0.5 - g / 2 + (r.top - b.top) * k, g).toFixed(3) + 'px');
     }
   }
 
@@ -308,15 +301,6 @@
     return b.width > 0 && b.bottom > m.top + 1 && b.top < m.bottom - 1 && b.right > m.left - 2;
   }
 
-  function belowHtml() {
-    const L = { month: 'この月のメモ', week: 'この週のメモ', day: 'この日のメモ', todo: 'メモ帳', year: 'この年のメモ' }[S.view];
-    const R = { month: 'カレンダー', week: '1週間', day: '時間割', todo: 'ToDo', year: '1年' }[S.view];
-    const dots = S.side === 'L'
-      ? `<i class="on"></i><i></i><span class="jp hint">左へめくると ${L}</span>`
-      : `<span class="jp jpr hint">右へめくると ${R}</span><i></i><i class="on"></i>`;
-    return `<button class="dots" data-act="flip" aria-label="${S.side === 'L' ? L : R}へめくる">${dots}</button>`;
-  }
-
   function flip(side) {
     if (S.mode !== 'single' || side === S.side || full()) return;
     S.side = side;
@@ -324,7 +308,7 @@
     if (Z.k > 1) { setZoom(1, 0, 0); relayout(); }
     app.classList.toggle('side-L', side === 'L');
     app.classList.toggle('side-R', side === 'R');
-    below.innerHTML = belowHtml();
+    tools.innerHTML = T.views.tools({ single: true }); // メモのページだけに出るボタン
     idx.innerHTML = T.views.index({ single: true, today: T.today() }); // MEMO のつめを付けかえる
   }
 
@@ -844,14 +828,14 @@
     const L = tr.children[0], R = tr.children[2], bL = L.firstChild, bR = R.firstChild;
     return as(to, () => {
       const V = T.views[S.view], c = { single: S.mode === 'single', today: T.today() };
-      bL.innerHTML = V.left(c);
-      bR.innerHTML = V.right(c);
+      bL.innerHTML = V.left(c) + T.views.foot(c, 'L');
+      bR.innerHTML = V.right(c) + T.views.foot(c, 'R');
       T.pics.render(bL);
       T.pics.render(bR);
       zm.append(tr);
       try {
         fit(bL);
-        snapDots(L, R, null);
+        snapDots(L, R);
         if (c.single) { const pg = copyOf(S.side === 'R' && !V.full ? R : L); return dir > 0 ? { under: pg } : { front: pg }; }
         const l = V.full ? copyOf(L, 'L') : copyOf(L), r = V.full ? copyOf(L, 'R') : copyOf(R);
         return dir > 0 ? { under: r, back: l } : { under: l, back: r };
@@ -986,7 +970,7 @@
     await t.mo.finish(commit ? 1 : 0, commit ? Math.max(0, v) : Math.min(0, v));
     if (tn !== t) return;
     if (commit) {
-      const box = t.tg && [bodyL, bodyR, idx, ttabs, below].find(e => e.contains(t.tg));
+      const box = t.tg && [bodyL, bodyR, idx, ttabs, tools].find(e => e.contains(t.tg));
       if (box) { const h = document.createElement('div'); h.className = 'turnhold'; h.append(...box.childNodes); vp.append(h); } // 次の指が触れている部分は、消すと指の続きが届かなくなる
       Object.assign(S, t.to);
       t.landing = true;
@@ -1080,8 +1064,8 @@
     pgR = app.querySelector('.pg.R');
     bodyL = pgL.querySelector('.pb');
     bodyR = pgR.querySelector('.pb');
-    below = app.querySelector('.below');
     ttabs = app.querySelector('.ttabs');
+    tools = app.querySelector('.vp > .tb');
     idx = app.querySelector('.idx');
     dock = document.getElementById('dock');
     zm = app.querySelector('.zm');

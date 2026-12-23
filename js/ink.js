@@ -29,7 +29,7 @@ T.ink = (function () {
   };
   const W0 = 408;
   const MAX_PX = 8e6; // キャンバス1枚の画素数の上限(iPhone のメモリ対策)
-  const CONTROLS = 'button, input, select, textarea, a, label';
+  const CONTROLS = 'button, input, select, textarea, a, label, .foot'; // .foot: 閉じた画面のページの下の帯(ここから下は開いた画面にないので、書きはじめない)
   const layers = new Set();
   let undoList = [];
 

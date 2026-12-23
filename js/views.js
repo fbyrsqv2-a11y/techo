@@ -3,18 +3,20 @@
 (function () {
   const esc = T.esc, pad = T.pad;
   const TABS = [['month', '月', 'MONTH'], ['week', '週', 'WEEK'], ['day', '日', 'DAY'], ['todo', 'ToDo', ''], ['year', '年', 'YEAR']];
-  const LEG = {
-    std: '<i class="gd"></i> 予定(Google)　・ やること　× 済み　― メモ',
-    month: '<i class="gd"></i> 予定(Google)　<span class="lgbar"></span> 終日の予定　・ やること　× 済み',
-    todo: '・ やること(タップで ×)　! 大事　― メモ'
-  };
-
   const tabs = (cur, cls) => `<nav class="${cls || 'tabs'}" aria-label="ページ切替">` +
     TABS.map(([k, l]) => `<button class="nav${k === cur ? ' on' : ''}" data-act="tab" data-v="${k}"${k === cur ? ' aria-current="page"' : ''}><span class="jp jpc">${l}</span></button>`).join('') + '</nav>';
 
-  // 開いた画面: ページの上に出る見出しのつめ。左ページの上はその分あけておく(右ページの道具と高さをそろえる)
+  // ページの上に出る見出しのつめ
   const topTabs = cur => TABS.map(([k, l, en]) => `<button class="tt${k === cur ? ' on' : ''}" data-act="tab" data-v="${k}"${k === cur ? ' aria-current="page"' : ''}><span>${l}</span>${en ? `<span class="mono">${en}</span>` : ''}</button>`).join('');
-  const top = c => c.single ? '' : '<div class="tsp"></div>';
+
+  // 閉じた画面のページのいちばん下: 左右どちらのページかの印(●○)。紙の一部なので、いっしょにめくれる。押してもめくれる
+  const FOOT = { week: ['1週間', 'この週のメモ'], day: ['時間割', 'この日のメモ'], todo: ['ToDo', 'メモ帳'], year: ['1年', 'この年のメモ'] };
+  function foot(c, side) {
+    const f = c.single && FOOT[T.state.view]; // 月はカレンダーだけなので、印はなし
+    if (!f) return '';
+    const L = side === 'L';
+    return `<div class="foot"><button class="dots" data-act="flip" aria-label="${f[L ? 1 : 0]}へめくる"><i${L ? ' class="on"' : ''}></i><i${L ? '' : ' class="on"'}></i></button></div>`;
+  }
 
   // 右端の月のつめ: 表示中の年の 1〜12月と TODO・MEMO。今いる月は黒、今日の月に赤い点
   function index(c) {
@@ -51,28 +53,34 @@
     const b = (k, inner, label) => `<button class="tool${k === 'eraser' ? ' er' : k === 'lasso' ? ' ls' : ' pn'}${t === k ? ' on' : ''}" data-act="tool" data-t="${k}" aria-label="${label}" aria-pressed="${t === k}">${inner}</button>`;
     return `${b('pen', T.icon[c.type === 'pen' ? 'tpen' : c.type], T.ink.TYPES[c.type])}<button class="tool cl" data-act="pcolorOpen" aria-label="ペンの色"><span class="swc" style="background:${c.color}"></span></button>${b('eraser', T.icon.eraser, '消しゴム')}${b('lasso', T.icon.lasso, 'なげなわ(囲んで選ぶ)')}<button class="tool" data-act="undo" aria-label="元に戻す">${T.icon.undo}</button><button class="tool" data-act="photo" aria-label="写真を貼る">${T.icon.photo}</button>`;
   }
-  // 右ページ(メモ)の上: Google と「＋ 予定」「＋ ページ」
-  const gbtn = cls => { const g = T.google.label(); return `<button class="gl${cls}" data-act="settings" aria-label="${g.aria}"><span class="mono">GOOGLE</span><span class="jp ${g.cls}">${g.txt}</span></button>`; };
-  function toolbar(kind, left = '') {
-    const gl = gbtn(' push');
-    const add = kind === 'page'
-      ? `<button class="btn" data-act="memoAdd"><span class="jp jpc">＋ ページ</span></button>`
-      : `<button class="btn" data-act="addEvent"><span class="jp jpc">＋ 予定</span></button>`;
-    return `<div class="tb">${left}${gl}${add}</div>`;
-  }
   // 年・週・日のメモ欄のページ: 1ページ目は今までの場所(nw:日付 など)、2ページ目から ~2, ~3 …
   const npCount = base => T.data.npages[base] || 1;
   const npIndex = base => Math.min((T.state.npi || {})[base] || 0, npCount(base) - 1);
   const pkey = base => { const i = npIndex(base); return i ? base + '~' + (i + 1) : base; };
-  function pager(base) {
-    const n = npCount(base), i = npIndex(base);
-    const nav = n > 1 ? `<button class="arr" data-act="npPrev" data-b="${base}" aria-label="前のページ"${i <= 0 ? ' disabled' : ''}>${T.icon.prev}</button><span class="mono">${i + 1} / ${n}</span><button class="arr" data-act="npNext" data-b="${base}" aria-label="次のページ"${i >= n - 1 ? ' disabled' : ''}>${T.icon.next}</button>` : '';
-    return `<div class="mp npg">${nav}<button class="arr npa" data-act="npAdd" data-b="${base}" aria-label="メモのページを足す"><span class="jp">＋ ページ</span></button></div>`;
+  // いま見ているメモのページ送り(‹ 1 / 3 ›)。1ページだけのときは出さない(メモ帳はいつも出す)
+  const NP = { week: () => 'nw:' + T.weekStart(T.state.date), day: () => 'nd:' + T.state.date, year: () => 'ny:' + T.state.date.slice(0, 4) };
+  function pager() {
+    const memo = T.state.view === 'todo', base = memo ? '' : NP[T.state.view](), n = memo ? T.data.memos.length : npCount(base), i = memo ? T.state.memo : npIndex(base);
+    if (!memo && n < 2) return '';
+    const b = (act, label, off, icon) => `<button class="arr" data-act="${act}"${memo ? '' : ` data-b="${base}"`} aria-label="${label}"${off ? ' disabled' : ''}>${icon}</button>`;
+    return `<div class="npg">${b(memo ? 'memoPrev' : 'npPrev', '前のページ', i <= 0, T.icon.prev)}<span class="mono">${i + 1} / ${n}</span>${b(memo ? 'memoNext' : 'npNext', '次のページ', i >= n - 1, T.icon.next)}</div>`;
   }
+  // いちばん上の段(つめの右): ページ送り・＋ページ・Google・＋予定。閉じた画面ではメモのページと月だけに出す(幅が足りないので、ページ送りは見出しの行)
+  function tools(c) {
+    const S = T.state, v = S.view, g = T.google.label();
+    if (c.single && S.side === 'L' && v !== 'month') return '';
+    const gl = `<button class="gl" data-act="settings" aria-label="${g.aria}"><span class="mono">GOOGLE</span><span class="jp ${g.cls}">${g.txt}</span></button>`;
+    const btn = (act, t) => `<button class="btn" data-act="${act}"><span class="jp jpc">${t}</span></button>`;
+    return (c.single || v === 'month' ? '' : pager()) +
+      (NP[v] ? `<button class="npa" data-act="npAdd" data-b="${NP[v]()}" aria-label="メモのページを足す"><span class="jp">＋ ページ</span></button>` : '') +
+      '<span class="sp"></span>' + gl + (v === 'todo' ? btn('memoAdd', '＋ ページ') : btn('addEvent', '＋ 予定'));
+  }
+  // メモのページ。o.sub: 閉じた画面で見出しの横に出す日付
   function notes(c, o) {
-    if (o.base) o.key = pkey(o.base);
-    const head = o.head || `<div class="nh"><span class="mono nt">NOTES</span>${c.single ? `<span class="mono ns">${o.sub}</span>` : ''}<span class="jp jpr nl">${o.label}</span></div>`;
-    return toolbar(o.kind, o.base ? pager(o.base) : '') + head + `<div class="notes" data-ink="${o.key}" data-free><div class="legend jp">${o.legend}</div></div>`;
+    if (NP[T.state.view]) o.key = pkey(NP[T.state.view]());
+    const nav = c.single ? pager() : '';
+    return `<div class="nh"><span class="mono nt">${o.title || 'NOTES'}</span>${c.single && o.sub ? `<span class="mono ns">${o.sub}</span>` : ''}${nav && !o.title ? '' : `<span class="jp ${o.title ? 'nl0' : 'jpr nl'}">${o.label}</span>`}${nav}</div>` +
+      `<div class="notes" data-ink="${o.key}" data-free></div>`;
   }
 
   function ymLabel(a, b) {
@@ -101,13 +109,12 @@
       const sw = T.weekStart(T.state.date), ew = T.addDays(sw, 6), A = T.parse(sw), B = T.parse(ew);
       let rows = '';
       for (let i = 0; i < 7; i++) rows += weekRow(T.addDays(sw, i), c);
-      return top(c) +
-        `<div class="hd"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub">${ymLabel(sw, ew)}<br>${pad(A.getDate())} — ${pad(B.getDate())}</div>${arrows('週')}</div>` +
+      return `<div class="hd"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub">${ymLabel(sw, ew)}<br>${pad(A.getDate())} — ${pad(B.getDate())}</div>${arrows('週')}</div>` +
         `<div class="wk">${rows}</div>`;
     },
     right(c) {
       const sw = T.weekStart(T.state.date), A = T.parse(sw), B = T.parse(T.addDays(sw, 6));
-      return notes(c, { base: 'nw:' + sw, label: 'この週のメモ', sub: `${T.MON[A.getMonth()]} ${pad(A.getDate())} — ${pad(B.getDate())}`, legend: LEG.std });
+      return notes(c, { label: 'この週のメモ', sub: `${T.MON[A.getMonth()]} ${pad(A.getDate())} — ${pad(B.getDate())}` });
     }
   };
 
@@ -146,8 +153,7 @@
         for (let i = 0; i < 7; i++) h += monthCell(T.addDays(w, i), m, c);
         return `<div class="mr" data-ink="mr:${w}">${h}</div>`;
       }).join('');
-      const add = `<button class="btn sm" data-act="addEvent"><span class="jp jpc">＋ 予定</span></button>`;
-      return `<div class="hd"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub">${T.MON[A.getMonth()]} ${A.getFullYear()}<br>MONTH</div>${arrows('月', (c.single ? '' : gbtn(' mg-g')) + add)}</div>` +
+      return `<div class="hd"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub">${T.MON[A.getMonth()]} ${A.getFullYear()}<br>MONTH</div>${arrows('月')}</div>` +
         `<div class="wd">${wd}</div><div class="mg" style="grid-template-rows:repeat(${ws.length},minmax(0,1fr))">${rows}${c.single ? '' : `<div class="mw" data-ink="mm:${m}"></div>`}</div>`;
     },
     right() { return ''; }
@@ -199,8 +205,7 @@
         return `<div class="eb${two ? '' : ' one'}" data-act="ev" data-id="${esc(e.id)}" style="${pos}"><span class="mono">${c ? `<span class="gc">${dot(c)}</span>` : '○'} ${time}</span><span class="jp t">${esc(e.title)}</span>${!two && e.note && cols === 1 ? `<span class="jp jpr nt">${esc(e.note)}</span>` : ''}</div>`;
       }).join('');
       const items = T.data.itemsOn(d).map(itemLine).join('');
-      return top(c) +
-        `<div class="hd"><h1 class="mono big${red ? ' red' : ''}">${D.getDate()}</h1><div class="mono sub">${T.DOW[D.getDay()]}<br>${T.MON[D.getMonth()]} ${D.getFullYear()}</div>${arrows('日', '<button class="btn sm" data-act="today"><span class="jp jpc">今日</span></button>')}</div>` +
+      return `<div class="hd"><h1 class="mono big${red ? ' red' : ''}">${D.getDate()}</h1><div class="mono sub">${T.DOW[D.getDay()]}<br>${T.MON[D.getMonth()]} ${D.getFullYear()}</div>${arrows('日', '<button class="btn sm" data-act="today"><span class="jp jpc">今日</span></button>')}</div>` +
         `<div class="ad"><span class="mono adl">ALL DAY</span>${ad}</div>` +
         `<div class="tg" data-ink="dg:${d}">${g}${blocks}</div>` +
         `<div class="tdh"><span class="mono">TODAY</span><span class="jp jpr lbl">この日のやること</span><button class="plus" data-act="add" data-d="${d}" aria-label="この日のやることを追加">＋</button></div>` +
@@ -208,7 +213,7 @@
     },
     right(c) {
       const D = T.parse(T.state.date);
-      return notes(c, { base: 'nd:' + T.state.date, label: `${D.getMonth() + 1}月${D.getDate()}日のメモ`, sub: `${T.MON[D.getMonth()]} ${pad(D.getDate())}`, legend: LEG.std });
+      return notes(c, { label: `${D.getMonth() + 1}月${D.getDate()}日のメモ`, sub: `${T.MON[D.getMonth()]} ${pad(D.getDate())}` });
     }
   };
 
@@ -227,15 +232,13 @@
       };
       const sec = (en, ja, list) => `<div class="sh"><span class="mono">${en}</span><span class="sj">${ja}</span></div>` +
         (list.length ? list.map(row).join('') : '<p class="empty"><span class="jp">なし</span></p>');
-      return top(c) + '<div class="pgink" data-ink="tl:todo"></div>' +
+      return '<div class="pgink" data-ink="tl:todo"></div>' +
         `<div class="hd"><h1 class="mono big todo">TO DO</h1><div class="mono sub">${due.length + some.length} OPEN<br>${doneAll.length} DONE</div></div>` +
         `<div class="tdl">${sec('DUE', '期限あり', due)}${sec('SOMEDAY', 'いつか', some)}${sec('DONE', '済み', done)}</div>` +
         `<div class="adds"><button class="add" data-act="addTask"><span class="jp jpc">＋ キーボードで追加</span></button><button class="add" data-act="addInk">${T.icon.pen}<span class="jp jpc">手書きで追加</span></button></div>`;
     },
     right(c) {
-      const n = T.data.memos.length, i = T.state.memo;
-      const head = `<div class="nh"><span class="mono nt">MEMO</span><span class="jp nl0">日付のないメモ帳</span><div class="mp"><button class="arr" data-act="memoPrev" aria-label="前のページ"${i <= 0 ? ' disabled' : ''}>${T.icon.prev}</button><span class="mono">${i + 1} / ${n}</span><button class="arr" data-act="memoNext" aria-label="次のページ"${i >= n - 1 ? ' disabled' : ''}>${T.icon.next}</button></div></div>`;
-      return notes(c, { key: 'memo:' + T.data.memos[i], legend: LEG.todo, kind: 'page', head });
+      return notes(c, { key: 'memo:' + T.data.memos[T.state.memo], title: 'MEMO', label: '日付のないメモ帳' });
     }
   };
 
@@ -259,15 +262,15 @@
         g += `<div class="ym${m === tm ? ' cur' : ''}"><button class="ymh" data-act="ymonth" data-y="${y}" data-m="${m}" aria-label="${y}年${m + 1}月の月の画面"><b class="mono">${m + 1}</b><span class="mono">${T.MON[m]}</span></button>` +
           `<div class="ywd mono">${wd}</div><div class="ydays">${cells}</div></div>`;
       }
-      return top(c) + `<div class="pgink" data-ink="yl:${y}"></div>` +
+      return `<div class="pgink" data-ink="yl:${y}"></div>` +
         `<div class="hd"><h1 class="mono big">${y}</h1><div class="mono sub">YEAR<br>JAN — DEC</div>${arrows('年')}</div>` +
         `<div class="yg">${g}</div>`;
     },
     right(c) {
       const y = T.state.date.slice(0, 4);
-      return notes(c, { base: 'ny:' + y, label: `${y}年のメモ`, sub: `YEAR ${y}`, legend: LEG.std });
+      return notes(c, { label: `${y}年のメモ`, sub: `YEAR ${y}` });
     }
   };
 
-  T.views = { month, week, day, todo, year, tabs, topTabs, index, col, dock };
+  T.views = { month, week, day, todo, year, tabs, topTabs, tools, index, foot, col, dock };
 })();

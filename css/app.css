@@ -64,7 +64,7 @@ p { margin: 0; }
 .pb { position: absolute; inset: 0; display: flex; flex-direction: column; }
 canvas.ink { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; mix-blend-mode: multiply; } /* マーカーが字の下に透けて見えるように */
 .erc { position: absolute; z-index: 5; border-radius: 50%; border: 1.5px solid rgba(30, 30, 30, .75); background: rgba(255, 255, 255, .35); box-shadow: 0 0 0 1px rgba(255, 255, 255, .8); pointer-events: none; }
-.fold, .below { display: none; }
+.fold { display: none; }
 /* 指でめくる: 紙が角から折れ返る。動かすのは位置・向き・濃さだけ(形の変わる切り抜き・重ね方・ぼかしは重いので使わない)
    .half = 折れ線を右の辺にした大きな四角(はみ出しを隠す)。中の .inv で向きを戻すので、ページが折れ線で切れて見える */
 /* めくる間は本物の手書きを隠す(写しが全部を受けもつ) */
@@ -101,6 +101,8 @@ canvas.sk.ov { z-index: 2; }
 
 /* 閉じた画面 = 1ページ + 下のタブ */
 #app.single { padding-bottom: 0; background: var(--paper); }
+.single { --ft: calc(18px + max(10px, env(safe-area-inset-bottom))); } /* --ft: ページの下の帯(●○とホームのバーの分)。ページは画面の下の端まで */
+.single.full { --ft: 0px; }
 /* 閉じた画面も見開きと同じ並び: 上の机の帯に道具、月のつめはページの右の外(机の帯) */
 .single .vp { background: var(--desk); }
 #app.single + .dock { right: calc(env(safe-area-inset-right) + 24px); gap: 1px; }
@@ -113,25 +115,19 @@ canvas.sk.ov { z-index: 2; }
 .single .track { top: 34px; width: 200%; transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
 .single .pg { width: 50%; flex-shrink: 0; }
 .single.side-R .track { transform: translateX(-50%); }
-.single .L .pb { padding: 12px 18px 0; }
-.single .R .pb { padding: 8px 18px 0; }
-.single .below {
-  display: block; flex-shrink: 0; padding-bottom: env(safe-area-inset-bottom);
-  background-color: var(--paper); background-image: var(--dots); background-size: 16px 16px;
-}
-.dots { width: 100%; height: 30px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.single .L .pb, .single .R .pb { padding: 6px 18px var(--ft); }
+.foot { position: absolute; left: 0; right: 0; bottom: 0; height: var(--ft); }
+.dots { width: 132px; height: min(36px, 100%); margin: 0 auto; padding-top: 11px; display: flex; align-items: flex-start; justify-content: center; gap: 6px; }
 .dots i { width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--ink); }
 .dots i.on { background: var(--ink); }
-.dots .hint { font-size: 11px; color: var(--g3); margin: 0 6px; }
 .tabbar { height: 52px; display: flex; border-top: 1px solid var(--ink); background: var(--paper); }
 .tabbar .nav { flex: 1; height: 52px; }
 
 /* ---------- 左ページの見出し ---------- */
-.tsp { height: 44px; flex-shrink: 0; }
 .nav { height: 44px; padding: 0 2px; font-size: 13px; color: var(--g2); }
 .nav.on { color: var(--ink); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .hd { height: 63px; flex-shrink: 0; padding-bottom: 8px; display: flex; align-items: flex-end; gap: 12px; }
-.single .hd { height: 64px; }
+.single .hd, .single .nh { height: 60px; }
 .big { margin: 0; font-size: 58px; font-weight: 300; line-height: .9; letter-spacing: 0; }
 .single .big { font-size: 52px; }
 .big.todo { font-size: 50px; letter-spacing: .01em; }
@@ -216,7 +212,6 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .pb .mg > .mw { position: absolute; right: 0; top: 0; bottom: 0; width: 12.5%; border-top: 1px solid var(--ink); border-left: 1px solid var(--rule); }
 .single.full .track { width: 100%; }
 .single.full .pg { width: 100%; }
-.single.full .below { display: none; }
 .ct { display: none; margin-right: 3px; }
 .spread.full .ct { display: inline; font-size: 11.5px; color: var(--g1); }
 .spread.full .ce, .spread.full .ca, .spread.full .ch { font-size: 12.5px; line-height: 1.45; }
@@ -224,7 +219,6 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .spread.full .cs.cc { width: 8.6px; height: 7.6px; }
 .spread.full .cs { font-size: 7.5px; }
 .spread.full .hn { font-size: 10.5px; }
-.gl.mg-g { margin-right: 14px; }
 
 /* ---------- 日 ---------- */
 .ad { height: 26px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule); overflow: hidden; white-space: nowrap; }
@@ -249,7 +243,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .plus { width: 28px; height: 24px; margin: -6px -1px -4px 0; font-size: 17px; line-height: 1; }
 .tl { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 3px; padding: 6px 0 4px; }
 .single .tl { padding-bottom: 8px; }
-.tdh + .tl { flex: 0 0 auto; max-height: 92px; padding-bottom: 2px; } /* 日のやること: 中身の分だけ(多いときは中で動かす) */
+.tdh + .tl { flex: 1 1 0; } /* 日のやること: 3行分(多いときは中で動かす) */
 .tdh + .tl .empty { margin: 4px 0; }
 .bsw { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .bsw button { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
@@ -289,30 +283,33 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .ydays .now::before { content: ''; position: absolute; z-index: -1; width: 15px; height: 15px; border-radius: 50%; background: var(--red); }
 
 /* ---------- 右ページ(メモ) ---------- */
-.tb { height: 44px; flex-shrink: 0; display: flex; align-items: center; }
-.single .tb { margin-left: -8px; }
+/* いちばん上の段の右: ページ送り・＋ページ・Google・＋予定。上の端から 20px は iPhone が使うので、つめと同じ高さに */
+.tb { position: absolute; z-index: 4; top: 20px; height: 26px; display: flex; align-items: center; }
+.spread .tb { left: calc(50% + 11.5px); right: 74px; } /* 右のページの中身の幅 */
+.single .tb { right: 5px; }
+.tb .sp { flex: 1; }
+.tb button { position: relative; height: 26px; } .single .tb .btn { height: 24px; } /* 下のペンの枠とすき間をあける */
+.tb button::after { content: ''; position: absolute; inset: 0 -3px -9px; } .single .tb button::after { bottom: -4px; } /* 押せる所は下に広めに */
+.npa { padding: 0 8px; font-size: 12px; color: var(--g1); white-space: nowrap; }
+.spread .npa:first-child, .spread .tb .npg { margin-left: -8px; }
+.npg { display: flex; align-items: center; white-space: nowrap; }
+.npg .mono { font-size: 13px; color: var(--g1); }
+.nh .npg { margin: 0 -8px -6px auto; }
 .tool { width: 40px; height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--ink); border-radius: 50%; }
 .dotc { width: 16px; height: 16px; border-radius: 50%; }
 .dotc.k { background: var(--ink); color: var(--ink); }
 .dotc.r { background: var(--red); color: var(--red); }
 .tool.on .dotc { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px currentColor; }
 .tool.er.on { box-shadow: inset 0 0 0 1.5px var(--ink); }
-.gl { height: 36px; display: flex; align-items: center; gap: 4px; padding: 0 2px; font-size: 13px; color: var(--g1); white-space: nowrap; }
+.gl { display: flex; align-items: center; gap: 4px; padding: 0 2px; font-size: 13px; color: var(--g1); white-space: nowrap; }
 .gl .jp { font-size: 11.5px; color: var(--g3); }
 .tb .btn { margin-left: 10px; }
-.tb .push { margin-left: auto; }
 .nh { height: 63px; flex-shrink: 0; padding-bottom: 8px; border-bottom: 1px solid var(--ink); display: flex; align-items: flex-end; gap: 10px; }
-.single .nh { height: 40px; }
 .nt { font-size: 14.5px; letter-spacing: .06em; }
 .ns { font-size: 13px; color: var(--g1); }
 .nl { margin-left: auto; font-size: 11.5px; color: var(--g3); }
 .nl0 { font-size: 11.5px; color: var(--g3); }
-.mp { margin-left: auto; display: flex; align-items: center; margin-bottom: -6px; margin-right: -8px; }
-.mp .mono { font-size: 13px; color: var(--g1); }
 .notes { flex: 1; min-height: 0; position: relative; }
-.legend { position: absolute; left: 0; bottom: 0; font-size: 12.5px; color: var(--g1); letter-spacing: .02em; }
-.single .legend { bottom: 6px; }
-.lgbar { display: inline-block; width: 14px; height: 7px; background: var(--ink); vertical-align: 1px; }
 
 /* ---------- インデックス(つめ) ---------- */
 .ttabs { display: none; }
@@ -337,7 +334,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .idx .s { flex: 0 0 58px; font-size: 12px; letter-spacing: .12em; }
 .idx .s span { writing-mode: vertical-rl; }
 .spread .idx { right: 9px; top: 50px; bottom: 26px; width: 29px; }
-.single .idx { right: 1px; top: 50px; bottom: 8px; width: 23px; }
+.single .idx { right: 1px; top: 50px; bottom: calc(8px + var(--ft)); width: 23px; }
 .single .idx .m { font-size: 12px; }
 .single .idx .s { flex-basis: 50px; font-size: 10.5px; }
 
@@ -509,7 +506,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .drop-on.big::after { bottom: -8px; } /* 広い場所(メモ欄など)は下の凡例の文字にかからないよう、少し下まで */
 .drop-on.big::before { content: 'ここに貼る'; position: absolute; z-index: 4; left: 50%; top: 22%; transform: translateX(-50%); font-size: 13px; color: var(--red); background: var(--paper); padding: 4px 14px; border: 1px solid var(--red); border-radius: 14px; white-space: nowrap; pointer-events: none; }
 /* 閉じた画面: GOOGLE の表示を2段にして、写真ボタンの分の幅を空ける */
-.single .gl { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; line-height: 1.15; }
+.single .gl { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; line-height: 1.05; }
 
 /* ---------- Googleカレンダー ---------- */
 /* 予定のしるしは Googleカレンダーで決めてある色。月の小さな ○ は字ではなく線の丸にする(.ce が横に 0.88 縮むので幅を広めに) */
@@ -561,8 +558,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .gev .wr { flex: 1; min-width: 0; padding: 12px 0; font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; font-feature-settings: 'palt'; -webkit-user-select: text; user-select: text; }
 
 /* 背の低い閉じた画面: 上の道具の帯の分、見出しを詰める(1週間の行に「今日」の印が収まるように) */
-@media (max-height: 640px) { .single .hd { height: 48px; padding-bottom: 6px; } .single .big { font-size: 44px; } .single .big.todo { font-size: 40px; } }
-@media (max-height: 590px) { .single .hd { height: 40px; } .single .dn { font-size: 22px; } .single .big { font-size: 40px; } .single .big.todo { font-size: 36px; } }
+@media (max-height: 640px) { .single .hd, .single .nh { height: 48px; padding-bottom: 6px; } .single .big { font-size: 44px; } .single .big.todo { font-size: 40px; } }
+@media (max-height: 590px) { .single .hd, .single .nh { height: 40px; } .single .dn { font-size: 22px; } .single .big { font-size: 40px; } .single .big.todo { font-size: 36px; } }
 
 /* ---------- デザイン B2: 線と字だけ(影なし・つめは字だけ) ---------- */
 .spread .pg { box-shadow: none; }
@@ -593,7 +590,6 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .adb .jp { display: block; width: 113.6%; overflow: hidden; text-overflow: ellipsis; }
 /* 点の方眼はカレンダーの横線にそろえる(間隔と位置は app.js の snapDots が決める) */
 .pg { background-size: var(--gx, 16px) var(--g, 16px), 180px 180px; background-position: var(--dx, 8px) var(--dy, 8px), 0 0; }
-.single .below { background-size: var(--gx, 16px) var(--g, 16px); background-position: var(--dx, 0) var(--dy, 0); }
 
 /* ===== デザイン D9 計器の刻印(2026-12-21): 明るい灰の筐体・オレンジと黄色の点・小さな刻印の字 ===== */
 :root {
@@ -610,7 +606,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .idx .m.today::after { background: var(--o); }
 .ydays .now::before { background: var(--o); }
 .imp .tx, .imp .sg { color: var(--ink); }
-.tt .mono, .sub, .wm, .nl, .nt, .legend, .hint, .idx .y { font-family: var(--lab); }
+.tt .mono, .sub, .wm, .nl, .nt, .idx .y { font-family: var(--lab); }
 .tool .swc { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px #A9A69E; }
 .dw, .nt, .wm { letter-spacing: .16em; }
 .nt::before, .tdh > .mono::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 7px; vertical-align: -2px; border-radius: 50%; background: var(--pad) radial-gradient(circle at 70% 30%, var(--y) 1.8px, transparent 2.3px); }
@@ -618,7 +614,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .idx .m.on::before { background: var(--pad) radial-gradient(circle at 72% 28%, var(--y) 2px, transparent 2.5px); }
 .btn { border-radius: 4px; }
 .tool.pn.on, .tool.er.on { border-radius: 4px; }
-.pb .pgink { position: absolute; inset: 0; pointer-events: none; } /* ページ全体に書ける枠(ToDo・年の左) */
+.pb .pgink { position: absolute; inset: calc(0px - var(--up)) 0 var(--ft, 0px); pointer-events: none; } /* ページ全体に書ける枠(ToDo・年の左)。--up: 前の版より見出しを上げた分。枠も同じだけ上げて、前に書いた字と見出しの位置関係を保つ */
+.spread { --up: 44px; } .single { --up: 10px; }
 @media (orientation: landscape) { :root { --sat: 0px; } } /* 横長の画面(開いた画面)では上の余白はない。ホームから戻ったとき iPhone が誤った値を返しても下にずれない */
 /* ===== 道具の置き場所 B1(2026-12-21): 画面の上端(iPhone が通知センターのために見張る約 20pt)から離す =====
    道具は右の列の上に縦に、月の数字はその下。つめとページは 12px 下げる(つめは上から 20px より下) */
@@ -651,10 +648,6 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .spread .idx, .single .idx { top: 260px; }
 @media (max-height: 640px) { #app.spread + .dock .tool, #app.single + .dock .tool { height: 26px; } .spread .idx, .single .idx { top: 212px; } .idx .gap { height: 4px; } }
 .tool.ls.on { box-shadow: inset 0 0 0 1.5px var(--ink); border-radius: 4px; } /* なげなわも選んでいる四角 */
-/* 年・週・日のメモ欄のページ(2026-12-22) */
-.tb .npg { margin: 0; white-space: nowrap; }
-.npg .mono { white-space: nowrap; }
-.npg .npa { width: auto; padding: 0 8px; font-size: 12px; color: var(--g1); white-space: nowrap; }
 /* なげなわのロック(2026-12-22) */
 .lsbar button svg { flex-shrink: 0; }
 .lskey { position: fixed; z-index: 28; width: 36px; height: 36px; border-radius: 50%; background: #141414; color: #F3F2EE; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--o), 0 4px 12px rgba(0, 0, 0, .25); }
