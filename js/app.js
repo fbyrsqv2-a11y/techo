@@ -301,15 +301,11 @@
     return b.width > 0 && b.bottom > m.top + 1 && b.top < m.bottom - 1 && b.right > m.left - 2;
   }
 
-  function flip(side) {
-    if (S.mode !== 'single' || side === S.side || full()) return;
-    S.side = side;
-    closePop();
+  // 閉じた画面の ●○ を押したとき: 指でめくるのと同じように、となりのページへ
+  function flip() {
+    if (S.mode !== 'single' || full()) return;
     if (Z.k > 1) { setZoom(1, 0, 0); relayout(); }
-    app.classList.toggle('side-L', side === 'L');
-    app.classList.toggle('side-R', side === 'R');
-    tools.innerHTML = T.views.tools({ single: true }); // メモのページだけに出るボタン
-    idx.innerHTML = T.views.index({ single: true, today: T.today() }); // MEMO のつめを付けかえる
+    T.app.turn(S.side === 'L' ? 1 : -1);
   }
 
   function go(o) { calm(() => { Object.assign(S, o); render(); }); }
@@ -669,7 +665,7 @@
       case 'photo': T.pics.pick(el); break;
       case 'picDel': T.pics.del(); break;
       case 'settings': T.sheets.settings(); break;
-      case 'flip': flip(S.side === 'L' ? 'R' : 'L'); break;
+      case 'flip': flip(); break;
       case 'memoAdd':
         T.data.memos.push(T.uid());
         T.data.saveMemos();

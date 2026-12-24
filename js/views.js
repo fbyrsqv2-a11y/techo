@@ -65,10 +65,9 @@
     const b = (act, label, off, icon) => `<button class="arr" data-act="${act}"${memo ? '' : ` data-b="${base}"`} aria-label="${label}"${off ? ' disabled' : ''}>${icon}</button>`;
     return `<div class="npg">${b(memo ? 'memoPrev' : 'npPrev', '前のページ', i <= 0, T.icon.prev)}<span class="mono">${i + 1} / ${n}</span>${b(memo ? 'memoNext' : 'npNext', '次のページ', i >= n - 1, T.icon.next)}</div>`;
   }
-  // いちばん上の段(つめの右): ページ送り・＋ページ・Google・＋予定。閉じた画面ではメモのページと月だけに出す(幅が足りないので、ページ送りは見出しの行)
+  // いちばん上の段(つめの右): ページ送り・＋ページ・Google・＋予定。どのページでもいつも同じものを出す(閉じた画面は幅が足りないので、ページ送りはメモの見出しの行)
   function tools(c) {
     const S = T.state, v = S.view, g = T.google.label();
-    if (c.single && S.side === 'L' && v !== 'month') return '';
     const gl = `<button class="gl" data-act="settings" aria-label="${g.aria}"><span class="mono">GOOGLE</span><span class="jp ${g.cls}">${g.txt}</span></button>`;
     const btn = (act, t) => `<button class="btn" data-act="${act}"><span class="jp jpc">${t}</span></button>`;
     return (c.single || v === 'month' ? '' : pager()) +

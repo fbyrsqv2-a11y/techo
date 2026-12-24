@@ -112,7 +112,7 @@ canvas.sk.ov { z-index: 2; }
 .single .tt { padding: 0 7px; }
 .single .tt .mono { display: none; }
 .single .zm { right: 24px; overflow: hidden; } /* 隣のページが月のつめのすき間からのぞかないように */
-.single .track { top: 34px; width: 200%; transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
+.single .track { top: 34px; width: 200%; } /* 左右のページの入れかえに動きを付けない(付けると、めくり終わりに画面が横からすべって見える) */
 .single .pg { width: 50%; flex-shrink: 0; }
 .single.side-R .track { transform: translateX(-50%); }
 .single .L .pb, .single .R .pb { padding: 6px 18px var(--ft); }
