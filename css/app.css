@@ -63,7 +63,7 @@ p { margin: 0; }
 }
 .pb { position: absolute; inset: 0; display: flex; flex-direction: column; }
 canvas.ink { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; mix-blend-mode: multiply; } /* マーカーが字の下に透けて見えるように */
-.erc { position: absolute; z-index: 5; border-radius: 50%; border: 1.5px solid rgba(30, 30, 30, .75); background: rgba(255, 255, 255, .35); box-shadow: 0 0 0 1px rgba(255, 255, 255, .8); pointer-events: none; }
+.erc { position: absolute; left: 0; top: 0; z-index: 5; border-radius: 50%; border: 1px solid rgba(30, 30, 30, .8); background: rgba(150, 150, 150, .32); pointer-events: none; } /* 消しゴムの丸: 外側のふちが、消える範囲とぴったり同じ(丸の外には何も描かない) */
 .fold { display: none; }
 /* 指でめくる: 紙が角から折れ返る。動かすのは位置・向き・濃さだけ(形の変わる切り抜き・重ね方・ぼかしは重いので使わない)
    .half = 折れ線を右の辺にした大きな四角(はみ出しを隠す)。中の .inv で向きを戻すので、ページが折れ線で切れて見える */

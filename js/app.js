@@ -327,8 +327,9 @@
     marker: c => `<path d="M4 10h32" stroke="${c}" stroke-width="10" opacity=".45"/>`,
     pencil: c => `<path d="M4 14c6-8 10 6 16-2s10 6 16-2" stroke="${c}" stroke-width="4" fill="none" stroke-dasharray="1 1.6" opacity=".75"/><path d="M4 12c6-8 10 6 16-2s10 6 16-2" stroke="${c}" stroke-width="2" fill="none" stroke-dasharray=".6 2.2" opacity=".5"/>`
   };
-  const DOT = { pen: [3, 5, 9], marker: [8, 13, 19], pencil: [4, 6, 10], eraser: [8, 16, 28] };
-  const NAMES = { pen: ['細', '中', '太'], eraser: ['小', '中', '大'] };
+  const DOT = { pen: [2, 3, 5, 9], marker: [5, 8, 13, 19], pencil: [2.5, 4, 6, 10], eraser: [8, 16, 28] };
+  const NAMES = { pen: ['極細', '細', '中', '太'], eraser: ['小', '中', '大'] };
+  const STEPS = { pen: ['xs', 's', 'm', 'l'], eraser: ['s', 'm', 'l'] };
   function closePop() {
     if (!pop) return;
     pop.el.remove();
@@ -336,8 +337,8 @@
     pop = null;
   }
   function sizesHtml(kind, cur, color) {
-    const nm = NAMES[kind === 'eraser' ? 'eraser' : 'pen'];
-    return `<div class="row">${['s', 'm', 'l'].map((k, i) => `<button class="sz${k === cur ? ' on' : ''}" data-act="size" data-s="${k}" aria-pressed="${k === cur}" aria-label="${nm[i]}"><b><i style="width:${DOT[kind][i]}px;height:${DOT[kind][i]}px${color ? ';background:' + color : ''}"></i></b><span class="jp jpc">${nm[i]}</span></button>`).join('')}</div>`;
+    const w = kind === 'eraser' ? 'eraser' : 'pen', nm = NAMES[w];
+    return `<div class="row">${STEPS[w].map((k, i) => `<button class="sz${k === cur ? ' on' : ''}" data-act="size" data-s="${k}" aria-pressed="${k === cur}" aria-label="${nm[i]}"><b><i style="width:${DOT[kind][i]}px;height:${DOT[kind][i]}px${color ? ';background:' + color : ''}"></i></b><span class="jp jpc">${nm[i]}</span></button>`).join('')}</div>`;
   }
   const trackBg = c => `linear-gradient(to right, transparent, ${c}), repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0/8px 8px`;
   function penHtml() {
@@ -416,6 +417,7 @@
   // 窓は道具箱(上の横並び)のボタンの下、道具箱の右端にそろえる
   function place() {
     const { el, btn } = pop;
+    el.style.maxWidth = Math.max(240, dock.getBoundingClientRect().left - 14) + 'px'; // 閉じた画面でも左がはみ出さない
     el.style.setProperty('--ax', (btn.offsetLeft + btn.offsetWidth / 2 - (dock.offsetWidth - el.offsetWidth) - 6) + 'px');
     el.style.setProperty('--ay', (btn.offsetTop + btn.offsetHeight / 2 - 6) + 'px'); // 道具が縦に並ぶとき: 窓の矢印をボタンの高さに
   }
