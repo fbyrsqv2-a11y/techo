@@ -334,45 +334,26 @@
     const k = pgL.offsetHeight / r.height, pbL = pgL.querySelector('.pb'), q = s => pbL.querySelector(s);
     const top = (e, pg = pgL) => (e.getBoundingClientRect().top - pg.getBoundingClientRect().top) * k;
     const bot = (e, pg = pgL) => (e.getBoundingClientRect().bottom - pg.getBoundingClientRect().top) * k;
-    const B = pgL.offsetHeight - (parseFloat(getComputedStyle(pbL).paddingBottom) || 0);
-    const near = h => h / Math.max(1, Math.round(h / 16));
-    let A = parseFloat(getComputedStyle(pbL).paddingTop) || 0, g = 16, gx = 0;
-    if (q('.mg > .mr')) { // 月: 横の線は行、縦の線は列。点の縦横の間隔がなるべく同じになる目の数を選ぶ
-      const mg = q('.mg'), mr = q('.mg > .mr'), n = mg.querySelectorAll(':scope > .mr').length;
-      A = top(mr);
-      const rowH = (bot(mg) - A) / n, colW = mr.getBoundingClientRect().width * k / 7;
-      let best = 1e9;
-      for (let a = 3; a <= 10; a++) for (let b = 3; b <= 10; b++) {
-        const py = rowH / a, px = colW / b;
-        if (py < 11 || py > 20 || px < 11 || px > 20) continue;
-        const cost = Math.abs(px / py - 1) + Math.abs(Math.sqrt(px * py) - 16) / 64;
-        if (cost < best) { best = cost; g = py; gx = px; }
-      }
-    } else if (q('.wk')) { A = top(q('.wk')); const h = (bot(q('.wk')) - A) / 7; g = near(h); q('.wk').style.setProperty('--n', Math.round(h / g)); } // 週: 7行
-    else if (q('.tg')) { A = top(q('.ad')); g = (B - A - 62) / 30; } // 日: 終日 2目 + 1目 + 0〜24時 24目 + 1目 + TODAY 2目 + やること3行
-    else if (q('.tdl')) { A = top(q('.tdl')); g = near(B - A); } // ToDo: 見出しと1行が2目
-    else if (q('.yg')) { A = top(q('.yg')); g = (bot(q('.yg')) - A) / 32; } // 年: 4段 × 8目
-    const yh = S.mode === 'single' && q('.yhd') ? parseFloat(getComputedStyle(q('.yhd')).marginTop) || 0 : 0, gR = g + yh / 32, AR = A - yh; // 閉じた画面の年は左だけ見出しが下がる。右のメモは下がる前の目で数える(前に書いた字の場所が変わらない)
-    let gxL = 0;
-    for (const pg of [pgL, pgR]) {
-      const G = pg === pgR ? gR : g, el = pg.querySelector('.wk, .tg, .tdl, .yg, .notes'), w = el && el.offsetWidth; // 横の間隔は、中身の左右のはしがどちらも点に乗る数で割る
-      const GX = gx || (w ? w / Math.round(w / G) : G);
-      pg.style.setProperty('--g', G.toFixed(3) + 'px');
-      pg.style.setProperty('--gx', GX.toFixed(3) + 'px');
-      if (pg === pgL) gxL = GX;
-    }
+    /* どのページも同じ間隔(2026-12-27)。縦: 見出しの線(A)から中身の下までを 35 目。週 7日×5 / 日 2+1+24+1+2+やること5 / ToDo 1行2目 / 月 5目下げて 30目(5週×6・6週×5) / 年 4段×8 + 段の間 3
+       横: 月の1日の列が、きりのよい目の数になる間隔。開いた画面は折り目から数え、折り目と中身のすき間が1目 */
+    const cs = getComputedStyle(pbL), hd = q('.hd'), px = v => parseFloat(v) || 0, spread = S.mode === 'spread', all = !!q('.mg');
+    const A = px(cs.paddingTop) + (hd ? hd.offsetHeight : 0), g = (pgL.offsetHeight - (spread ? px(cs.paddingBottom) : 24) - A) / 35;
+    const fold = spread && !all ? (pgR.getBoundingClientRect().left - r.right) * k : 0, wide = r.width * k + fold / 2, day = (spread ? wide / (all ? 2 : 1) - px(cs.paddingLeft) : wide - px(cs.paddingLeft) - px(cs.paddingRight)) / (spread ? 4 : 7), gx = day / Math.max(1, Math.round(day / g + 0.1));
+    for (const pg of [pgL, pgR]) { pg.style.setProperty('--g', g.toFixed(3) + 'px'); pg.style.setProperty('--gx', gx.toFixed(4) + 'px'); }
+    app.style.setProperty('--in', spread ? (gx - fold / 2).toFixed(4) + 'px' : '');
+    if (q('.wk')) q('.wk').style.setProperty('--n', 5);
     // 週の見出しの小さい字の頭を、数字のすぐ右のドットの列に
     const ym = q('.sub.wym');
     if (ym) {
       ym.style.marginLeft = '';
       const x = e => (e.getBoundingClientRect().left - r.left) * k, L = x(q('.wk')), b = q('.wkh .big').getBoundingClientRect();
-      ym.style.marginLeft = (L + Math.ceil(((b.right - r.left) * k + 8 - L) / gxL) * gxL - x(ym)).toFixed(2) + 'px';
+      ym.style.marginLeft = (L + Math.ceil(((b.right - r.left) * k + 8 - L) / gx) * gx - x(ym)).toFixed(2) + 'px';
     }
     // 右のページ(メモ)の見出しの線も目の上に
     const nh = pgR.offsetHeight && pgR.querySelector('.pb > .nh');
     if (nh) {
-      const y = bot(nh, pgR) - 0.5, d = AR + Math.round((y - AR) / gR) * gR - y;
-      if (Math.abs(d) > 0.2) { nh.style.height = (nh.offsetHeight + d).toFixed(2) + 'px'; nh.setAttribute('data-gh', ''); }
+      const y = bot(nh, pgR) - px(getComputedStyle(nh).borderBottomWidth), d = A + Math.round((y - A) / g) * g - y;
+      if (Math.abs(d) > 0.05) { nh.style.height = (nh.offsetHeight + d).toFixed(2) + 'px'; nh.setAttribute('data-gh', ''); }
     }
     // やることの行は2目。字が2行になった行は4目に
     for (const ti of pgL.querySelectorAll('.pb .ti')) {
@@ -381,7 +362,7 @@
     }
     const both = S.mode === 'spread' && [pgL, pgR]; // 開いた画面では、左右のドットを同じ高さに
     drawDots(pgL, g, A, both || [pgL]);
-    drawDots(pgR, gR, AR, both || [pgR]);
+    drawDots(pgR, g, A, both || [pgR]);
   }
 
   /* 点の方眼を描く。前は小さな絵を並べていたが、Safari が1目の間隔を画面の画素に丸めるので、右と下へ行くほど線からずれた(2026-12-27 実機の写真で確認)。
@@ -398,7 +379,7 @@
       const b = e.getBoundingClientRect(), box = e.closest('.tdl');
       if (!b.width) continue;
       const y = snap(((low ? b.bottom : b.top) - r.top) * k + (box ? box.scrollTop : 0)) + (low ? -lw : lw) / 2, n = Math.round((y - A0) / g);
-      if (!at.has(n) && Math.abs(y - A0 - n * g) < g * 0.3) at.set(n, y);
+      if (!at.has(n) && Math.abs(y - A0 - n * g) < g * 0.1) at.set(n, y);
     }
     const ks = [...at.keys()].sort((a, b) => a - b), Y = n => {
       if (at.has(n)) return at.get(n);
@@ -406,11 +387,14 @@
       if (a === undefined || b === undefined) { const i = a === undefined ? b : a; return i === undefined ? A0 + n * g : at.get(i) + (n - i) * g; }
       return at.get(a) + (at.get(b) - at.get(a)) * (n - a) / (b - a);
     };
+    // 列は、線の左のはしから右のはしまで(画面の左右両端と、折り目の上には置かない)
+    const cp = getComputedStyle(pb), xa = x0 - Math.floor((x0 - parseFloat(cp.paddingLeft) + 1) / gx) * gx, xb = xa + Math.floor((W - parseFloat(cp.paddingRight) - xa + 1) / gx) * gx, xm = S.mode === 'spread' && mr ? xa + Math.round((W / 2 - xa) / gx) * gx : 0;
+    const seg = (a, b, y) => `M${a.toFixed(3)} ${y.toFixed(3)}H${(b + 0.5).toFixed(3)}`;
     let d = '';
     for (let n = Math.ceil(-A0 / g) - 1; ; n++) {
       const y = snap(Y(n) - lw / 2) + lw / 2;
       if (y > H) break;
-      if (y >= 0) d += `M${(x0 - Math.ceil(x0 / gx) * gx).toFixed(3)} ${y.toFixed(3)}H${W + 2}`;
+      if (y >= 0) d += xm ? seg(xa, xm - gx, y) + seg(xm + gx, xb, y) : seg(xa, xb, y);
     }
     let s = pg.querySelector(':scope > .dg');
     if (!s) {

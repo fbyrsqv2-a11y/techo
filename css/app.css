@@ -100,8 +100,9 @@ canvas.sk.ov { z-index: 2; }
 .spread .L .pb { padding: 8px var(--in) 6px var(--ml); }
 .spread .R .pb { padding: 8px var(--mx) 6px var(--in); }
 .spread .R .nh, .single .nh, .single .hd, .full .hd, .single .ad, .single .tg > .hr:first-child, .single .row:first-child .items { margin-right: var(--cut); }
-.full .hd { margin-top: var(--clk); } .single .hd.yhd { margin-top: min(44px, env(safe-area-inset-right)); }
-.single .row:first-child { border-top-color: transparent; } .single .row:first-child::before { content: ''; position: absolute; left: 0; right: var(--cut); top: calc(0px - var(--lw)); height: var(--lw); background: var(--ink); }
+.full .hd { margin-top: calc(var(--g, 13.5px) * 5 - 22px); } .single .hd.yhd { margin-top: min(var(--g, 13.5px) * 3, env(safe-area-inset-right)); } /* 月は 5目、閉じた画面の年は 3目下げる */
+.single .yg:not(.was) { position: relative; border-top-color: transparent; } .single .tdl > .sh:first-child + .ti { padding-right: var(--cut); }
+.single .row:first-child { border-top-color: transparent; } .single .row:first-child::before, .single .yg:not(.was)::before { content: ''; position: absolute; left: 0; right: var(--cut); top: calc(0px - var(--lw)); height: var(--lw); background: var(--ink); }
 .single .tdl { clip-path: polygon(0 0, calc(100% - var(--cut)) 0, calc(100% - var(--cut)) 40px, 100% 40px, 100% 100%, 0 100%); } /* 中で送っても、時計の印に重ならない */
 .single .arrs, .single .nh .npg { margin-right: -6px; }
 .eb { --c0: 0px; } .single .eb.e0 { --c0: var(--cut); } /* 夜0時からの予定は、時計の印の手前まで */
@@ -181,7 +182,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
   font-family: var(--mono); font-size: 12.5px; font-weight: var(--w6); letter-spacing: .1em; color: var(--g1);
 }
 .wd span { padding-left: 4px; }
-.mg { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); border-bottom: var(--lw) solid var(--ink); }
+.mg { flex: 0 0 calc(var(--g, 13.5px) * var(--rows, 30) + var(--lw)); min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); border-bottom: var(--lw) solid var(--ink); }
 .mr { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); border-top: var(--lw) solid var(--ink); min-height: 0; }
 .mc { position: relative; padding: 4px 1px 2px 3px; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
 .mc + .mc { border-left: var(--lw) solid var(--rule); }
@@ -220,7 +221,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .ct { display: none; margin-right: 3px; }
 .spread.full .ct { display: inline; font-size: 11.5px; color: var(--g1); }
 .spread.full .ce, .spread.full .ca, .spread.full .ch { font-size: 12.5px; line-height: 1.45; }
-.spread.full .mc { padding: 5px 1px 3px 5px; gap: 3px; }
+.spread.full .mc { padding: 4px 1px 2px 5px; gap: 1px; }
 .spread.full .hn { font-size: 10.5px; }
 
 /* ---------- 日 ---------- */
@@ -277,8 +278,8 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .ymh span { font-size: 10.5px; color: var(--g2); letter-spacing: .08em; }
 .ym.cur .ymh { border-bottom: var(--lw2) solid var(--ink); }
 .ywd, .ydays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
-.ywd { height: 13px; flex-shrink: 0; }
-.ywd i { font-style: normal; font-size: 9px; line-height: 13px; font-weight: var(--w6); color: var(--g2); }
+.ywd { height: 12px; flex-shrink: 0; }
+.ywd i { font-style: normal; font-size: 9px; line-height: 12px; font-weight: var(--w6); color: var(--g2); }
 .ydays { flex: 1; min-height: 0; grid-template-rows: repeat(6, minmax(0, 1fr)); }
 .ydays span { position: relative; z-index: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; cursor: pointer; }
 .ydays .now { color: var(--paper) !important; }
@@ -641,27 +642,29 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .pb .tg { flex: 0 0 calc(var(--g, 16px) * 324 / 13); margin: calc(var(--g, 16px) * 7 / 13) 0; } /* 上下に1目ずつ */
 .pb .tdh { margin-top: 0; }
 .tdh + .tl { padding: 0; gap: 0; }
+.tdl > .sh:first-child { margin-top: var(--lw); } .pb .wk, .pb .yg { margin-bottom: calc(0px - var(--lw)); }
+.yg:not(.was):not(.was2) { grid-template-rows: repeat(3, calc(var(--g, 16px) * 8)) minmax(0, 1fr); }
 .sh { height: calc(var(--g, 16px) * 2); } /* ToDo: 見出しと1行が2目 */
 .sh ~ .sh { margin-top: var(--g, 16px); }
-.ti { min-height: calc(var(--g, 16px) * 2); }
+.ti { min-height: calc(var(--g, 16px) * 2); padding: 0; align-items: center; }
 .tdl .empty { height: calc(var(--g, 16px) * 2); padding: 0; margin: 0; display: flex; align-items: center; }
-.yg { padding: 0; row-gap: 0; } /* 年: 4段 × 8目。月の名前が2目 */
+.yg { padding: 0; row-gap: 0; } .spread .yg:not(.was):not(.was2) { row-gap: var(--g, 13.5px); } /* 年: 4段 × 8目。月の名前が2目。開いた画面は段の間に1目(前の版で字を書いた年は、日付とずれないよう前のまま) */
 .ymh { height: calc(var(--g, 16px) * 2); }
 /* ===== チェック反映(2026-12-27): つめは英字だけ・曜日と日付をドットに乗せる・今日は数字だけ黒い丸 ===== */
 .tt .mono { font-size: 12px; } .tt:not(.on) .mono { color: var(--g3); }
 .single .tt { padding: 0 5px 0 6px; } .single .tt .mono { display: inline; font-size: 11px; letter-spacing: 0; }
 .single .tt.on::before { left: 0; width: 4.5px; height: 4.5px; margin-top: -2.2px; } .single .ttabs { left: 11px; gap: 0; } .single .npa { padding: 0 4px; }
-/* 週の行: --n = 行の高さ(目の数)。字の下の線を、曜日は1目め・日付は3目めに乗せる。予定は1目め・真ん中・下から1目めの3行 */
-.row { padding: 0; gap: 0; --lh: calc(var(--g, 16px) * (var(--n, 5) - 2) / 2); }
-.row .dl { position: relative; width: 46px; margin-right: calc(var(--gx, 16px) * 4 - 46px); padding: 0; gap: 0; } /* 押せる幅(ペンで書けない所)は前と同じ 46px */
+/* 週の行: --n = 行の高さ(目の数)。字の下の線を、曜日は1目め・日付は4目めに乗せる。予定は3行で、3行目が日付と同じ高さ */
+.row { padding: 0; gap: 0; --lh: calc(var(--g, 16px) * 1.4); }
+.row .dl { position: relative; width: 46px; margin-right: calc(var(--gx, 16px) * 5 - 46px); padding: 0; gap: 0; } /* 押せる幅(ペンで書けない所)は前と同じ 46px */
 .row .dw, .row .dn { position: absolute; left: 0; line-height: 0; white-space: nowrap; }
-.row .dw { top: calc(var(--g, 16px) - .4em - .5px); } .row .dn { top: calc(var(--g, 16px) * 3 - .4em); }
-.row .items { gap: 0; margin-top: calc(var(--g, 16px) - var(--lh) / 2 - 5.4px); }
+.row .dw { top: calc(var(--g, 16px) - .4em - .5px); } .row .dn { top: calc(var(--g, 16px) * 4 - .4em); }
+.row .items { gap: 0; margin-top: calc(var(--g, 16px) * 1.2 - var(--lh) / 2 - 5.4px); }
 .row .it { height: var(--lh); flex-shrink: 0; align-items: center; } .row .hol { height: var(--lh); flex-shrink: 0; line-height: var(--lh); }
 .row .it .tx, .row .it .tm { line-height: 1.2; }
 .row .more { bottom: calc(var(--g, 16px) * .3); }
 .row .dl.now .dn { z-index: 0; color: var(--paper) !important; } /* 今日は、数字だけを黒い丸で囲む(ドット2目ぶん。数字の位置はほかの日と同じ) */
-.row .dl.now .dn::before { content: ''; position: absolute; z-index: -1; left: 50%; top: .05em; width: calc(var(--g, 16px) * 2); height: calc(var(--g, 16px) * 2); margin: calc(0px - var(--g, 16px)) 0 0 calc(0px - var(--g, 16px)); border-radius: 50%; background: var(--pad); pointer-events: none; }
+.row .dl.now .dn::before { content: ''; position: absolute; z-index: -1; left: 50%; top: .05em; width: calc(var(--g, 16px) * 2.5); height: calc(var(--g, 16px) * 2.5); margin: calc(var(--g, 16px) * -1.25) 0 0 calc(var(--g, 16px) * -1.25); border-radius: 50%; background: var(--pad); pointer-events: none; }
 /* ===== 表紙の厚み(2026-12-27): 表の板・紙の束(小口)・裏の板 =====
    少し手前の下から見た形。開いた画面は左右と下、閉じた画面は右と下に側面が見える。
    表の板の外側のふちを、画面のふちに合わせる(まわりの机も、紙の束の白も見せない。--t を 20px にすると紙の束まで見える)。角は画面の角と同じ(開 55・閉 59、閉じた画面の背の側 8px)。画面の角の外は板の色でうめる。側面の絵は drawEdges()(app.js)が描く。
@@ -714,10 +717,10 @@ svg[viewBox="0 0 24 24"] { stroke-width: 1.25; }
 .spread.full .pg.L::after { width: 1.34px; left: calc(50% - .67px); }
 .sg .evm { display: block; margin: 0 auto; }
 /* 週: 予定もやることも、文字の始まりは左から8目め(ドットの列)。時刻はその手前の決まった幅に入る。終日は時刻のところを空ける */
-.row { --tm: calc(var(--gx, 16px) * 4 - 30px); }
+.row { --tm: calc(var(--gx, 16px) * 5 - 30px); }
 .row .it .tm { width: var(--tm); position: relative; top: -1px; } .row .sg .evm { position: relative; top: -1px; } /* 時刻と印の上下の真ん中を、予定の名前にそろえる */
 .eb .evm { margin-right: 3px; vertical-align: -.02em; } .eb.one .evm { --ms: 9px; }
 .row .it > .sg + .tw { margin-left: calc(var(--tm) + 8px); }
-.row .hol { padding-left: calc(var(--gx, 16px) * 4); }
+.row .hol { padding-left: calc(var(--gx, 16px) * 5); }
 /* 日: 終日の予定の頭は、下の時間割の予定とそろえる */
 .pb .ad { padding-left: calc(10.8% + 11px); gap: 12px; } /* 印の列を、下の時刻のある予定の印とそろえる */

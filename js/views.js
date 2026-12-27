@@ -152,7 +152,7 @@
         return `<div class="mr" data-ink="mr:${w}">${h}</div>`;
       }).join('');
       return `<div class="hd"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub">${T.MON[A.getMonth()]} ${A.getFullYear()}<br>MONTH</div>${arrows('月')}</div>` +
-        `<div class="wd">${wd}</div><div class="mg" style="grid-template-rows:repeat(${ws.length},minmax(0,1fr))">${rows}${c.single ? '' : `<div class="mw" data-ink="mm:${m}"></div>`}</div>`;
+        `<div class="wd">${wd}</div><div class="mg" style="--rows:${ws.length * Math.floor(30 / ws.length)};grid-template-rows:repeat(${ws.length},minmax(0,1fr))">${rows}${c.single ? '' : `<div class="mw" data-ink="mm:${m}"></div>`}</div>`;
     },
     right() { return ''; }
   };
@@ -262,7 +262,7 @@
       }
       return `<div class="pgink" data-ink="yl:${y}"></div>` +
         `<div class="hd${T.ink.oldYear(y) ? '' : ' yhd'}"><h1 class="mono big">${y}</h1><div class="mono sub">YEAR<br>JAN — DEC</div>${arrows('年')}</div>` +
-        `<div class="yg${T.ink.oldYear(y) ? ' was' : ''}">${g}</div>`;
+        `<div class="yg${T.ink.oldYear(y) ? ' was' : T.ink.keptYear(y) ? ' was2' : ''}">${g}</div>`;
     },
     right(c) {
       const y = T.state.date.slice(0, 4);

@@ -709,7 +709,11 @@ T.ink = (function () {
   /* v0.9.20 で時計の列の下まで広げた。字の大きさは前と同じ(閉じた画面は、前の幅 = 時計の列を除いた幅)。月の行は列に合わせて広がる分、下が次の週に出る字を上へ寄せる
      (old20: このとき字のあった年と、月の行の字の上下。CURH: 前の版の月の行の高さの合計。幅 408 のとき) */
   const NOW = 'old20', CURH = { spread: 246, single: 564 };
+  /* v0.9.22 でドットの間隔を全ページ同じにした。月の行が少し低く、日の1時間が 1.4% 低くなり、開いた画面の年は段の間が1目あく
+     (old22: このとき、上の2つの記録に無い字のあった月の行の上下・日・年。H22: 前の版の月の行の高さの合計。幅 408 のとき) */
+  const N22 = 'old22', H22 = { spread: 223.6, single: 410.9 };
   const base = (kind, el, mode) => kind === 'mr' ? W0 : mode !== 'spread' ? (kind === 'tl' || kind === 'yl' ? W0 : W0 * el.offsetWidth / Math.max(1, el.offsetWidth - T.app.safeR())) : W0 * el.offsetWidth / (kind === 'tl' || kind === 'yl' ? PGW : kind === 'mm' ? MEMOW : WAS);
+  const keptYear = y => ((T.store.peek(N22) || {}).years || []).includes(String(y));
   const oldYear = y => (T.state.mode === 'spread' ? T.store.peek(YEARS) || [] : (T.store.peek(NOW) || {}).years || []).includes(String(y));
   const OLD = 'old17', OLDH = { spread: { wr: 89, mr: 315, dg: 458 }, single: { wr: 103, mr: 767, dg: 528 } }; // 前の版の高さ(幅 408 のとき)。mr は月の全部の行
   const boxes = (ink, img) => (ink || []).filter(st => st.p && st.p.length).map(bbox).concat((img || []).map(q => [q.x, q.y, q.x + q.w, q.y + q.h]));
@@ -720,32 +724,36 @@ T.ink = (function () {
       for (const t of ['ink:yl:', 'img:yl:']) for (const [key, v] of await T.store.scan(t)) if (v && v.length) ys.add(key.slice(7));
       T.store.set(YEARS, [...ys]);
     }
-    const now = !(await T.store.get(NOW, null)), was = await T.store.get(OLD, null);
-    if (!now && was) return;
+    const o20 = await T.store.get(NOW, null), now = !o20, was = await T.store.get(OLD, null), n22 = !(await T.store.get(N22, null));
+    if (!now && was && !n22) return;
     const out = {};
     for (const k of ['wr:', 'mr:', 'dg:']) for (const t of ['ink:', 'img:']) for (const [key, v] of await T.store.scan(t + k)) {
       const b = t === 'ink:' ? boxes(v) : boxes(null, v), id = key.slice(4), o = out[id];
       if (b.length) out[id] = [Math.min(...b.map(q => q[1]), o ? o[0] : Infinity), Math.max(...b.map(q => q[3]), o ? o[1] : -Infinity)].map(Math.round);
     }
     if (!was) T.store.set(OLD, out);
-    if (!now) return;
     const ys = new Set(), mr = {};
     for (const t of ['ink:yl:', 'img:yl:']) for (const [key, v] of await T.store.scan(t)) if (v && v.length) ys.add(key.slice(7));
     for (const k in out) if (k.startsWith('mr:')) mr[k] = out[k];
-    T.store.set(NOW, { years: [...ys], mr });
+    if (now) T.store.set(NOW, { years: [...ys], mr });
+    if (!n22) return;
+    const pre = was || out, p20 = now ? mr : o20.mr || {}, new22 = { years: [...ys], mr: {}, dg: [] };
+    for (const k in out) if (!pre[k]) { if (k.startsWith('mr:') && !p20[k]) new22.mr[k] = out[k]; if (k.startsWith('dg:')) new22.dg.push(k); }
+    T.store.set(N22, new22);
   }
   const kept = new Map(); // いちど縮めた場所は、手帳を開いている間はそのまま(消すたびに大きさが変わらないように)
   function fit(...pages) {
-    const mode = T.state.mode, old = T.store.peek(OLD) || {}, now = (T.store.peek(NOW) || {}).mr || {}, was = OLDH[mode];
+    const mode = T.state.mode, old = T.store.peek(OLD) || {}, now = (T.store.peek(NOW) || {}).mr || {}, last = T.store.peek(N22) || {}, was = OLDH[mode];
     for (const pg of pages) {
       const P = pg.getBoundingClientRect(), n = pg.querySelectorAll('.mg > .mr').length;
       if (P.width) for (const el of pg.querySelectorAll('.pb [data-ink]')) {
-        const key = el.dataset.ink, kind = key.slice(0, 2), b = el.getBoundingClientRect(), o = (kind === 'mr' && now[key]) || old[key], w = base(kind, el, mode), s = b.width / w;
+        const key = el.dataset.ink, kind = key.slice(0, 2), b = el.getBoundingClientRect(), o = (kind === 'mr' && now[key]) || old[key] || (last.mr || {})[key], w = base(kind, el, mode), s = b.width / w;
         let w0 = w;
         if (!s) continue;
         if (was[kind]) {
-          const h = b.height / s, h0 = kind === 'mr' ? (old[key] ? was.mr : CURH[mode]) / n : was[kind];
-          if (o && kind === 'dg') w0 = w * Math.max(1, Math.min(1.35, h0 / h));
+          const h = b.height / s, h0 = kind === 'mr' ? (old[key] ? was.mr : now[key] ? CURH[mode] : H22[mode]) / n : was[kind];
+          if (!o && kind === 'dg' && (last.dg || []).includes(key)) w0 = w * 1.012;
+          else if (o && kind === 'dg') w0 = w * Math.max(1, Math.min(1.35, h0 / h));
           else if (o) { const d = Math.min(Math.min(o[1], h0) - h, o[0]); if (d > 0.5) el.dataset.dy = (-d * el.offsetWidth / w).toFixed(1); }
         }
         const all = was[kind] && mode === 'spread' ? [] : boxes(T.store.peek('ink:' + key), T.store.peek('img:' + key)), id = mode + key, H = (P.bottom - b.top) / s;
@@ -789,5 +797,5 @@ T.ink = (function () {
     return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"${st.o !== undefined ? ` stroke-opacity="${st.o}"` : ''}/>`).join('')}</svg>`;
   }
 
-  return { Layer, markOld, oldYear, fit, undo, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut, _ahead: ahead };
+  return { Layer, markOld, oldYear, keptYear, fit, undo, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut, _ahead: ahead };
 })();
