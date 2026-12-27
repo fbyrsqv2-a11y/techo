@@ -41,11 +41,17 @@
     : `<span class="sg">${sgOf(it)}</span>`;
   const body = (it, h) => it.ink ? T.ink.svg(it.ink, h || 20) : `<span class="tx">${esc(it.title)}</span>`;
   const itemLine = it => `<p class="it${cls(it)}">${sgEl(it)}<span class="tw" data-act="edit" data-id="${it.id}">${body(it)}</span></p>`;
-  // Google の予定は、Googleカレンダーで決めてある色(予定の色 → なければカレンダーの色)を ○ などに付ける
-  const col = e => (/^#[0-9a-f]{6}$/i.test(e.color || '') ? e.color : '');
-  const dot = c => `<i class="gd" style="background:${c}"></i>`; // 色の付いた予定は、塗った丸(枠だけより色がわかりやすい)
-  const mark = e => { const c = col(e); return c ? `<span class="sg gc">${dot(c)}</span>` : '<span class="sg">○</span>'; };
-  const evLine = e => `<p class="it" data-act="ev" data-id="${esc(e.id)}">${mark(e)}<span class="mono tm">${e.allDay ? 'ALL DAY' : e.start}</span><span class="tw"><span class="tx">${esc(e.title)}</span></span></p>`;
+  // 予定の印: 点の数と並び = Google の色(0 = 手帳で書いた予定と、メインのカレンダーの色)、塗り = 終日・線だけ = 時刻のある予定
+  // [点の半径, 点の真ん中 …](12×12 の中)。1つだけのときは、やることの「・」とまぎれないように少し大きく
+  const SHAPE = [[2.7, 6, 6], [2.1, 2.9, 6, 9.1, 6], [2.1, 6, 2.9, 6, 9.1], [2.1, 3.2, 8.8, 8.8, 3.2], [2.1, 3.2, 3.2, 8.8, 8.8], [2.1, 6, 3.1, 2.9, 8.6, 9.1, 8.6], [2.1, 6, 8.9, 2.9, 3.4, 9.1, 3.4], [2.1, 3, 3, 9, 3, 3, 9, 9, 9],
+    [1.6, 1.7, 6, 6, 6, 10.3, 6], [1.6, 6, 1.7, 6, 6, 6, 10.3], [1.8, 6, 1.8, 1.8, 6, 10.2, 6, 6, 10.2], [1.6, 2, 2, 10, 2, 6, 6, 2, 10, 10, 10]].map(([r, ...p]) => {
+    let d = '';
+    for (let i = 0; i < p.length; i += 2) d += `M${+(p[i] + r).toFixed(1)} ${p[i + 1]}a${r} ${r} 0 1 1 ${-2 * r} 0a${r} ${r} 0 1 1 ${2 * r} 0Z`;
+    return d;
+  });
+  const shape = (k, fill) => `<svg class="evm${fill ? ' fill' : ''}" viewBox="0 0 12 12" aria-hidden="true"><path d="${SHAPE[(k || 0) % SHAPE.length]}"/></svg>`;
+  const mark = e => shape(e.k, e.allDay);
+  const evLine = e => `<p class="it" data-act="ev" data-id="${esc(e.id)}"><span class="sg"${e.allDay ? ' role="img" aria-label="終日"' : ''}>${mark(e)}</span><span class="mono tm">${e.allDay ? '' : e.start}</span><span class="tw"><span class="tx">${esc(e.title)}</span></span></p>`;
 
   // 画面の下の道具箱(ペン・色・消しゴム・元に戻す・写真)。どの画面でも、指で拡大しても同じ所に出る
   function dock() {
@@ -128,10 +134,9 @@
     const num = d === c.today ? `<span class="td">${D.getDate()}</span>` : `${D.getDate()}`;
     let h = '';
     for (const e of T.data.eventsOn(d)) {
-      const c = col(e);
       h += e.allDay
-        ? `<span class="ca"${c ? ` style="box-shadow:inset 3px 0 0 ${c}"` : ''}>${esc(e.title)}</span>`
-        : `<span class="ce">${c ? `<span class="cs cc" style="background:${c}"></span>` : '<span class="cs">○</span>'}<span class="mono ct">${e.start}</span>${esc(e.title)}</span>`;
+        ? `<span class="ca">${mark(e)}${esc(e.title)}</span>`
+        : `<span class="ce">${mark(e)}<span class="mono ct">${e.start}</span>${esc(e.title)}</span>`;
     }
     for (const it of T.data.itemsOn(d)) {
       const k = cls(it), mark = it.kind === 'task' && it.important && !it.done ? '! ' : '';
@@ -188,7 +193,7 @@
       const d = T.state.date, D = T.parse(d), hol = T.holiday(d), red = D.getDay() === 0 || !!hol;
       const evs = T.data.eventsOn(d), all = evs.filter(e => e.allDay), timed = evs.filter(e => !e.allDay);
       const ad = (hol ? `<span class="jp hol">${hol}</span>` : '') + (all.length
-        ? all.map(e => `<button class="adb" data-act="ev" data-id="${esc(e.id)}"${col(e) ? ` style="box-shadow:inset 4px 0 0 ${col(e)}"` : ''}><span class="jp">${esc(e.title)}</span></button>`).join('')
+        ? all.map(e => `<button class="adb" data-act="ev" data-id="${esc(e.id)}"><span class="jp">${mark(e)}${esc(e.title)}</span></button>`).join('')
         : (hol ? '' : '<span class="jp none">終日の予定なし</span>'));
       // 時間割は 0時〜24時(24時間)。高さ 324 を基準にした % で置く(1時間 = 13)
       const Y = min => 6 + min / 60 * 13;
@@ -200,12 +205,12 @@
         if (bot - top < 13) { if (top > 305) top = 305; bot = top + 13; }
         const hgt = bot - top, two = hgt >= 32;
         const time = two && e.endTime ? `${e.start} — ${e.endTime}` : e.start;
-        const c = T.views.col(e), pos = `top:${P(top)};height:${P(hgt)};left:calc(10.8% + 89.2% * ${col} / ${cols});width:calc(89.2% / ${cols} - ${cols > 1 ? 3 : 0}px)${c ? ';border-left-color:' + c : ''}`;
-        return `<div class="eb${two ? '' : ' one'}" data-act="ev" data-id="${esc(e.id)}" style="${pos}"><span class="mono">${c ? `<span class="gc">${dot(c)}</span>` : '○'} ${time}</span><span class="jp t">${esc(e.title)}</span>${!two && e.note && cols === 1 ? `<span class="jp jpr nt">${esc(e.note)}</span>` : ''}</div>`;
+        const pos = `top:${P(top)};height:${P(hgt)};left:calc(10.8% + 89.2% * ${col} / ${cols});width:calc(89.2% / ${cols} - ${cols > 1 ? 3 : 0}px)`;
+        return `<div class="eb${two ? '' : ' one'}" data-act="ev" data-id="${esc(e.id)}" style="${pos}"><span class="mono">${mark(e)} ${time}</span><span class="jp t">${esc(e.title)}</span>${!two && e.note && cols === 1 ? `<span class="jp jpr nt">${esc(e.note)}</span>` : ''}</div>`;
       }).join('');
       const items = T.data.itemsOn(d).map(itemLine).join('');
       return `<div class="hd"><h1 class="mono big${red ? ' red' : ''}">${D.getDate()}</h1><div class="mono sub">${T.DOW[D.getDay()]}<br>${T.MON[D.getMonth()]} ${D.getFullYear()}</div>${arrows('日', '<button class="btn sm" data-act="today"><span class="jp jpc">今日</span></button>')}</div>` +
-        `<div class="ad"><span class="mono adl">ALL DAY</span>${ad}</div>` +
+        `<div class="ad" aria-label="終日の予定">${ad}</div>` +
         `<div class="tg" data-ink="dg:${d}">${g}${blocks}</div>` +
         `<div class="tdh"><span class="mono">TODAY</span><span class="jp jpr lbl">この日のやること</span><button class="plus" data-act="add" data-d="${d}" aria-label="この日のやることを追加">＋</button></div>` +
         `<div class="tl" data-act="add" data-d="${d}">${items || '<p class="empty"><span class="jp">まだありません(タップで追加)</span></p>'}</div>`;
@@ -271,5 +276,5 @@
     }
   };
 
-  T.views = { month, week, day, todo, year, tabs, topTabs, tools, index, foot, col, dock };
+  T.views = { month, week, day, todo, year, tabs, topTabs, tools, index, foot, shape, SHAPES: SHAPE.length, dock };
 })();

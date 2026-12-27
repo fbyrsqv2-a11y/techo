@@ -158,7 +158,7 @@ T.sheets = (function () {
 
   // Google の予定(見るだけ)。変えるときは Googleカレンダーで
   function googleEvent(e, side) {
-    const D = T.parse(e.date), c = T.views.col({ color: e.calColor }) || '#616161';
+    const D = T.parse(e.date);
     const day = s => `<span class="jp v0">${T.md(s)}</span>`;
     const when = e.allDay
       ? day(e.date) + (e.end !== e.date ? '<span class="mono dash">—</span>' + day(e.end) : '') + '<span class="mono v">終日</span>'
@@ -172,7 +172,7 @@ T.sheets = (function () {
       row('日時', when) +
       (e.where ? row('場所', `<span class="v wr">${esc(e.where)}</span>`) : '') +
       (e.note ? row('メモ', `<span class="v wr">${esc(e.note)}</span>`) : '') +
-      row('カレンダー', `<span class="jp v"><span class="cd" style="background:${c}"></span>${esc(e.calName)}${T.google.info().accts.length > 1 && e.acct ? `<span class="mono acl">${esc(e.acct)}</span>` : ''}</span>`) + '</div>' +
+      row('カレンダー', `<span class="jp v"><span class="cd">${T.views.shape(e.k, e.allDay)}</span>${esc(e.calName)}${T.google.info().accts.length > 1 && e.acct ? `<span class="mono acl">${esc(e.acct)}</span>` : ''}</span>`) + '</div>' +
       `<p class="note-txt">Google の予定です。変えるときは Googleカレンダーで(手帳からの書き込みは次の段階で作ります)。</p>` +
       `<div class="sh-ft"><a class="btn" href="${url}" target="_blank" rel="noopener"><span class="jp jpc">Googleカレンダーで開く ↗</span></a><button class="btn solid" data-act="sh-close"><span class="jp jpc">閉じる</span></button></div>`,
       { side: side || 'L', label: '予定(Google)' });
@@ -248,8 +248,7 @@ T.sheets = (function () {
       const err = a.status === 'err';
       const cals = a.cals.map(c => {
         const why = c.slow ? (c.code === 'net' ? `通信が切れました(${c.sec}秒)` : `時間がかかりすぎて読めませんでした(${c.sec}秒)`) : c.err ? '読めませんでした' : c.holiday && !c.on ? '手帳の祝日と重なるので外しています' : '';
-        const dot = T.views.col(c) || '#616161';
-        return `<div class="cal"><button class="chk${c.on ? ' on' : ''}" data-act="sh-g-cal" data-acct="${esc(a.id)}" data-id="${esc(c.id)}" aria-pressed="${c.on}"><span class="box"></span><span class="jp"><span class="cd" style="background:${dot}"></span>${esc(c.name)}</span></button>${why ? `<span class="why jp">${why}</span>` : ''}</div>`;
+        return `<div class="cal"><button class="chk${c.on ? ' on' : ''}" data-act="sh-g-cal" data-acct="${esc(a.id)}" data-id="${esc(c.id)}" aria-pressed="${c.on}"><span class="box"></span><span class="jp"><span class="cd">${c.on ? T.views.shape(c.k, true) : ''}</span>${esc(c.name)}</span></button>${why ? `<span class="why jp">${why}</span>` : ''}</div>`;
       }).join('');
       const armed = g.armed === a.id;
       return `<div class="acc"><div class="ah"><span class="mono">${esc(a.label)}</span>` +
@@ -263,12 +262,14 @@ T.sheets = (function () {
     };
     return `<div class="set">${head(`<span class="gs on jp">${n}つのアカウント</span>`)}` +
       `<div class="gr"><p class="note-txt">最後に読み込んだ時刻 <span class="mono">${i.at ? stamp(i.at) : '—'}</span></p><button class="btn sm" data-act="sh-g-sync"${busy ? ' disabled' : ''}><span class="jp jpc">${busy ? '読み込み中…' : i.status === 'err' ? 'もう一度読み込む' : '今すぐ読み込む'}</span></button></div>` +
+      `<p class="note-txt mkn">Google の色を、点の数と並びで表します。${T.views.shape(1, true)} 塗りは終日、${T.views.shape(1)} 線だけは時刻のある予定です。</p>` +
+      (i.marks.length ? `<div class="mkl" role="img" aria-label="色と印の対応">${i.marks.map(m => `<span><i style="background:${esc(m.color)}"></i>${T.views.shape(m.k, true)}</span>`).join('')}</div>` : '') +
       i.accts.map(acc).join('') +
       (g.adding ? `<div class="acc">${googleSteps(g, false)}</div>` : `<button class="btn wide" data-act="sh-g-add"><span class="jp jpc">＋ 別のアカウントを追加</span></button>`) +
       `</div>`;
   }
 
-  const BANDS = [['#B23A2B', '赤'], ['#1A1A1A', '黒'], ['#2E3D5C', '紺'], ['#45604B', '緑'], ['#C49A2C', '黄'], ['#E9E4D8', '白'], ['none', 'なし']];
+  const BANDS = [['#4A4A4A', '灰'], ['#B23A2B', '赤'], ['#1A1A1A', '黒'], ['#2E3D5C', '紺'], ['#45604B', '緑'], ['#C49A2C', '黄'], ['#E9E4D8', '白'], ['none', 'なし']];
   function settings() {
     const st = T.data.settings;
     let armed = false, el, pending = null;

@@ -323,11 +323,40 @@ T.google = (function () {
     const c = cache && cache.accts && cache.accts[acctId];
     if (v && c && c.read && !c.read.includes(calId)) { cache.spans = []; cache.full = 0; sync(); }
   }
+  // Google の色 → 印の形(番号)。色は、予定に付けた色か、カレンダーの色。一度決めたらこの端末に覚えておき、予定やカレンダーが増えても減っても変えない
+  // 決める順: メインのカレンダー、ほかのカレンダー、予定に付けた色(多い順)
+  const num = c => (conf && conf.mc && conf.mc[c]) || 0;
+  function colors() { // いま表示している予定の色
+    const cals = [], cnt = {};
+    accts().forEach(a => {
+      const c = cache && cache.accts && cache.accts[a.id];
+      if (!c) return;
+      const vis = c.cals.filter(k => isOn(a, k)), ids = new Set(vis.map(k => k.id));
+      const main = k => k.name === 'メインのカレンダー';
+      vis.sort((x, y) => main(y) - main(x)).forEach(k => cals.push(k.color));
+      c.events.forEach(e => { if (e.color && ids.has(e.cal)) cnt[e.color] = (cnt[e.color] || 0) + 1; });
+    });
+    return [...new Set(cals.concat(Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])))];
+  }
+  function marks() {
+    const now = colors(), mc = Object.assign({}, conf && conf.mc), N = T.views.SHAPES, add = now.filter(c => !(c in mc));
+    if (!add.length) return now;
+    add.forEach((c, i) => {
+      const all = new Set(Object.values(mc)), use = new Set(now.filter(x => x in mc).map(x => mc[x])), free = s => { for (let n = 0; n < N; n++) if (!s.has(n)) return n; return -1; };
+      let n = free(all);
+      if (n < 0) n = free(use);
+      mc[c] = n < 0 ? i % N : n; // 形が足りなくなったら、今は使っていない形 → それもなければ、くり返す
+    });
+    conf.mc = mc;
+    saveConf();
+    return now;
+  }
   const labelOf = (a, i) => a.label || 'アカウント' + (i + 1);
   // 表示するカレンダーの予定(色付き)。同じ予定が2つのアカウントにあるとき(共有・招待)は1つだけ出す
   function events() {
     if (!on() || !cache || !cache.accts) return [];
     if (memo && memo.v === ver) return memo.list;
+    marks();
     const list = [], seen = new Set();
     accts().forEach((a, i) => {
       const c = cache.accts[a.id];
@@ -337,7 +366,7 @@ T.google = (function () {
         const k = cal[e.cal];
         if (!k || !isOn(a, k) || seen.has(e.id)) continue;
         seen.add(e.id);
-        list.push(Object.assign({}, e, { color: e.color || k.color, calColor: k.color, calName: k.name, acct: labelOf(a, i) }));
+        list.push(Object.assign({}, e, { k: num(e.color || k.color), color: e.color || k.color, calColor: k.color, calName: k.name, acct: labelOf(a, i) }));
       }
     });
     memo = { v: ver, list };
@@ -366,12 +395,14 @@ T.google = (function () {
     return { txt: '✓', cls: 'ok', aria: '設定(Googleカレンダー: つながっています)' };
   }
   const info = () => {
+    const now = cache && cache.accts && on() ? marks() : [];
     const bad = accts().map(a => st[a.id]).find(s => s && s.status === 'err'); // 全体の理由 = 読めない最初のアカウントの理由
     return {
+    marks: now.map(c => ({ color: c, k: num(c) })).sort((x, y) => x.k - y.k),
     status: status(), at: cache ? cache.at : 0, errCode: bad ? bad.errCode : '', error: bad ? bad.error : '',
     accts: accts().map((a, i) => {
       const s = st[a.id] || { status: 'ok', errCode: '', error: '' }, c = cache && cache.accts && cache.accts[a.id];
-      return { id: a.id, url: a.url, label: labelOf(a, i), has: !!(c && c.got), fast: !!(c && c.fast), ver: c ? c.ver || 1 : 0, status: s.status, errCode: s.errCode, error: s.error, cals: c ? c.cals.map(k => Object.assign({ on: isOn(a, k) }, k)) : [] };
+      return { id: a.id, url: a.url, label: labelOf(a, i), has: !!(c && c.got), fast: !!(c && c.fast), ver: c ? c.ver || 1 : 0, status: s.status, errCode: s.errCode, error: s.error, cals: c ? c.cals.map(k => Object.assign({ on: isOn(a, k), k: num(k.color) }, k)) : [] };
     })
     };
   };

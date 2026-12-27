@@ -72,7 +72,7 @@
       const dk = dock.cloneNode(true), q = dock.getBoundingClientRect(); // 下の道具も左のページの側にある
       dk.removeAttribute('id');
       Object.assign(dk.style, { position: 'absolute', left: q.left + 'px', top: q.top + 'px', bottom: 'auto' });
-      Object.assign(inside.style, { inset: 'auto', left: 0, top: f.height / 2 - (f.top + f.height / 2) / grow + 'px', width: f.left + 'px', height: innerHeight + 'px', transformOrigin: '0 0', transform: `scale(${1 / grow})` }); // 広げたときに、画面とぴったり同じ大きさ・場所
+      Object.assign(inside.style, { inset: 'auto', left: 0, top: 0, width: f.left + 'px', height: innerHeight + 'px', transformOrigin: '0 0', transform: `translateY(${f.height / 2 - (f.top + f.height / 2) / grow}px) scale(${1 / grow})` }); // 広げたときに、画面とぴったり同じ大きさ・場所(top で置くと端数が丸められてずれる)
       inside.append(v, dk);
       ep.prepend(inside);
     }
@@ -146,6 +146,8 @@
     const cv = document.getElementById('cover');
     if (!cv) return;
     const W = cv.offsetWidth, H = cv.offsetHeight, st = getComputedStyle(cv), v = k => parseFloat(st.getPropertyValue(k)) || 0;
+    const sp = 34 + Math.round(W - v('--t') - v('--tl')) % 2; // 背の幅。左右の表紙が半端な幅にならないように
+    cv.style.setProperty('--sp', sp + 'px');
     const t = v('--t'), tl = v('--tl'), bd = v('--bs'), r = v('--r'), rl = v('--rl'), f = n => +n.toFixed(2);
     // 角の曲線(円ではなく、辺からなめらかに入る)。a → b: 角から辺にそった向き
     const K = [[1.528665, 0], [1.08849296, 0], [0.86840694, 0], [0.63149379, 0.07491139], [0.37282392, 0.16905956], [0.16905956, 0.37282392], [0.07491139, 0.63149379], [0, 0.86840694], [0, 1.08849296], [0, 1.528665]];
@@ -160,16 +162,17 @@
       return `M${corner(l, 0, 1, 1, rl, rl, true)}L${corner(W - s, 0, -1, 1, r, r)}L${corner(W - s, H - s, -1, -1, r, r, true)}L${corner(l, H - s, 1, -1, rl, rl)}Z`;
     };
     drawCorners(cv, r, v('--bd'));
-    const hole = shape(t + 7), ring = (s, c) => `<path d="${shape(s)}${hole}" fill="${c}"/>`; // 表紙の下に 7 だけもぐる
+    // いちばん外は四角のまま(画面の角の外まで板の色。白い机がのぞかないように)
+    const out = s => s > 0 ? shape(s) : `M0 0h${W}v${H}H0z`, hole = shape(t + 7), ring = (s, c) => `<path d="${out(s)}${hole}" fill="${c}"/>`; // 表紙の下に 7 だけもぐる
     const im = coverImg && coverBox(), edge = (s, e, id) => im // 板の側面(s〜e)。写真の表紙なら、同じ写真の続き
-      ? `<clipPath id="${id}"><path clip-rule="evenodd" d="${shape(s)}${e > t - 1 ? hole : shape(e)}"/></clipPath><g clip-path="url(#${id})"><use href="#cvI@"/><path d="M0 0h${W}v${H}H0z" fill="rgba(0,0,0,.24)"/></g>`
+      ? `<clipPath id="${id}"><path clip-rule="evenodd" d="${out(s)}${e > t - 1 ? hole : shape(e)}"/></clipPath><g clip-path="url(#${id})"><use href="#cvI@"/><path d="M0 0h${W}v${H}H0z" fill="rgba(0,0,0,.24)"/></g>`
       : '';
     let h = (im ? `<defs><image id="cvI@" href="${coverImg.url}" x="${f(im.x - im.W + W)}" y="${f(im.y)}" width="${f(im.w)}" height="${f(im.h)}" preserveAspectRatio="none"/></defs>` : '') + ring(0, 'var(--side)') + ring(1, 'var(--side2)') + ring(bd, 'var(--pg1)');
     for (let s = bd + 1; s < t; s += 1.67) h += ring(s, 'var(--pg2)') + ring(s + 0.67, 'var(--pg1)');
-    h += `<g class="bs">${[3, 2, 1].map(k => ring(t - bd - k, 'rgba(0,0,0,.2)')).join('')}${ring(t - bd, 'var(--side)')}${edge(t - bd, t, 'cvA@')}</g>`;
+    h += `<g class="bs">${t > bd ? [3, 2, 1].map(k => ring(t - bd - k, 'rgba(0,0,0,.2)')).join('') : ''}${ring(t - bd, 'var(--side)')}${edge(t - bd, t, 'cvA@')}</g>`;
     h += edge(0, bd, 'cvB@');
     if (tl) { // 背の下は板だけ
-      const d = `M${W / 2 - 17} ${H - t}h34v${t}h-34z`;
+      const d = `M${W / 2 - sp / 2} ${H - t}h${sp}v${t}h-${sp}z`;
       h += im ? `<clipPath id="cvC@"><path d="${d}"/></clipPath><g clip-path="url(#cvC@)"><use href="#cvI@"/><path d="${d}" fill="rgba(0,0,0,.24)"/></g>` : `<path d="${d}" fill="var(--side)"/>`;
     }
     cv.querySelectorAll('.edg').forEach((e, i) => {
