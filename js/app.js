@@ -42,11 +42,16 @@
     if (!T.app.coverOn()) { cv.remove(); return; }
     const y = T.today().slice(0, 4);
     cv.querySelectorAll('.cv-y, .cv-y2').forEach(e => { e.textContent = y; });
-    const front = cv.querySelector('.front'), ep = cv.querySelector('.ep'), epsh = cv.querySelector('.epsh'), cvsh = cv.querySelector('.cvsh'), rest = [...cv.querySelectorAll('.back, .spine')];
+    const front = cv.querySelector('.front'), ep = cv.querySelector('.ep'), epsh = cv.querySelector('.epsh'), cvsh = cv.querySelector('.cvsh'), rest = [...cv.querySelectorAll('.back, .spine, .el, .eb1')], er = cv.querySelector('.er'), eb = cv.querySelector('.eb2'), desk = cv.querySelector('.cvdesk');
     let opened = false, dragEnd = -1e9, d = null, inside = null, dressed = false; // dressed: 指でめくりはじめて、もう写してある
     const mo = motion(p => { // p: めくれた割合(0〜1 = 0〜180度)
       put(front, 'transform', p || film ? `rotateY(${(-180 * p).toFixed(3)}deg)` : '');
-      put(cvsh, 'opacity', Math.max(0, 1 - p * 1.25).toFixed(3));
+      put(cvsh, 'opacity', (Math.min(1, p * 25) * Math.max(0, 1 - p * 1.25)).toFixed(3)); // 閉じている間は出さない(側面にかかる)
+      const away = (Math.min(1, p / 0.45) * 100).toFixed(1); // 右と下の側面(紙の束): 表紙が立つ間に画面の外へ引く(手帳に近づいて見える)
+      put(er, 'transform', `translateX(${away}%)`);
+      put(eb, 'transform', `translateY(${away}%)`);
+      put(desk, 'opacity', p > 0 ? 0 : 1);
+      if (!film || p > 0) cv.classList.toggle('lift', p > 0); // コマを計算している間は外さない(戻りきってから外す)
       put(epsh, 'opacity', Math.min(1, Math.max(0, 2 - 2 * p)).toFixed(3));
       const o = p > 0.88 ? Math.max(0, (0.99 - p) / 0.11).toFixed(3) : 1; // 裏のページが下りきるまえに、はみ出して見える裏表紙を消す
       rest.forEach(e => put(e, 'opacity', o));
@@ -87,7 +92,7 @@
         if (!(dx > 10 && dx > Math.abs(dy) * 1.2)) return;
         d.go = coverMoves = true;
         try { cv.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ }
-        d.r = Math.max(front.offsetWidth * 0.4, d.x - front.offsetLeft); // つまんだ所の、背からの長さ
+        d.r = Math.max(front.offsetWidth * 0.4, d.x - front.offsetLeft - front.parentNode.offsetLeft); // つまんだ所の、背からの長さ
         dress();
         dressed = true;
       }
@@ -122,7 +127,7 @@
     const parts = [cv.querySelector('.back'), cv.querySelector('.spine'), cv.querySelector('.front .fr')];
     cv.classList.toggle('img', !!coverImg);
     if (!coverImg) { parts.forEach(e => { e.style.backgroundImage = e.style.backgroundSize = e.style.backgroundPosition = ''; }); return; }
-    const fw = parts[2].offsetWidth, sw = parts[1].offsetWidth, H = parts[2].offsetHeight, VW = fw * 2 + sw;
+    const fw = parts[2].offsetWidth, sw = parts[1].offsetWidth, H = Math.max(parts[1].offsetHeight, parts[2].offsetHeight), VW = fw * 2 + sw;
     const { im, url } = coverImg, k = Math.max(VW / im.naturalWidth, H / im.naturalHeight);
     const w = im.naturalWidth * k, h = im.naturalHeight * k, ox = (VW - w) / 2, oy = (H - h) / 2;
     [0, fw, fw + sw].forEach((off, i) => {
