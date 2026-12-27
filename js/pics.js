@@ -46,6 +46,7 @@ T.pics = (function () {
 
   // 場所の中での位置(margin-top の % は幅に対する割合なので、縦も幅を基準にできる)
   function put(d, p, el) {
+    d.style.top = (el.dataset.dy || 0) + 'px';
     d.style.left = pct(p.x, el);
     d.style.marginTop = pct(p.y, el);
     d.style.width = pct(p.w, el);
@@ -134,7 +135,7 @@ T.pics = (function () {
       // 大きい場所(メモ欄)は幅の半分ほど、小さい場所(週の行など)は高さに合わせる
       const w = Math.max(MIN_W, Math.min(W * 0.56, (H - 8) * ratio)), h = w / ratio;
       let x, y;
-      if (at) { x = (at[0] - r.left) / s - w / 2 + n * 12; y = (at[1] - r.top) / s - h / 2 + n * 12; }
+      if (at) { x = (at[0] - r.left) / s - w / 2 + n * 12; y = (at[1] - r.top) / s - (+cur.dataset.dy || 0) / cur.offsetWidth * W - h / 2 + n * 12; }
       else { const k = list(key).length + n; x = W * 0.04 + k * 12; y = W * 0.05 + k * 12; }
       const p = { id: T.uid(), x: r1(clamp(x, 0, W - w)), y: r1(clamp(y, 0, H - h)), w: r1(w), h: r1(h) };
       T.store.set('pic:' + p.id, src.url);
@@ -279,7 +280,7 @@ T.pics = (function () {
 
   // 「写真」ボタン: 写真アプリから選ぶ・カメラで撮る。そのページのメモ欄に貼る
   function pick(btn) {
-    const pg = btn.closest('.pg') || T.app.page(); // 右端の道具箱から: いま見ているページ(見開きは右のメモ)
+    const pg = btn.closest('.pg') || T.app.page(); // 下の道具箱から: いま見ているページ(見開きは右のメモ)
     const el = pg.querySelector('.pb .notes[data-ink]') || pg.querySelector(REG);
     if (!el) return;
     pickKey = el.dataset.ink;

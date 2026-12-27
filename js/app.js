@@ -42,14 +42,13 @@
     if (!T.app.coverOn()) { cv.remove(); return; }
     const y = T.today().slice(0, 4);
     cv.querySelectorAll('.cv-y, .cv-y2').forEach(e => { e.textContent = y; });
-    const front = cv.querySelector('.front'), ep = cv.querySelector('.ep'), epsh = cv.querySelector('.epsh'), cvsh = cv.querySelector('.cvsh'), rest = [...cv.querySelectorAll('.back, .spine, .el, .eb1')], er = cv.querySelector('.er'), eb = cv.querySelector('.eb2'), desk = cv.querySelector('.cvdesk');
-    let opened = false, dragEnd = -1e9, d = null, inside = null, dressed = false; // dressed: 指でめくりはじめて、もう写してある
+    const front = cv.querySelector('.front'), ep = cv.querySelector('.ep'), epsh = cv.querySelector('.epsh'), cvsh = cv.querySelector('.cvsh'), rest = [...cv.querySelectorAll('.back, .spine, .el, .cvdesk.lf')], er = cv.querySelector('.er'), desk = cv.querySelector('.cvdesk');
+    let opened = false, dragEnd = -1e9, d = null, inside = null, dressed = false, grow = 1; // dressed: 指でめくりはじめて、もう写してある / grow: 下りるまでに広げる倍率
     const mo = motion(p => { // p: めくれた割合(0〜1 = 0〜180度)
-      put(front, 'transform', p || film ? `rotateY(${(-180 * p).toFixed(3)}deg)` : '');
+      const u = Math.max(0, (p - 0.3) / 0.7), k = 1 + (grow - 1) * u * u * (3 - 2 * u); // 立ったあたりから、画面いっぱいまで広げる(手帳のまわりの余白の分)
+      put(front, 'transform', p || film ? `scale(${k.toFixed(4)}) rotateY(${(-180 * p).toFixed(3)}deg)` : '');
       put(cvsh, 'opacity', (Math.min(1, p * 25) * Math.max(0, 1 - p * 1.25)).toFixed(3)); // 閉じている間は出さない(側面にかかる)
-      const away = (Math.min(1, p / 0.45) * 100).toFixed(1); // 右と下の側面(紙の束): 表紙が立つ間に画面の外へ引く(手帳に近づいて見える)
-      put(er, 'transform', `translateX(${away}%)`);
-      put(eb, 'transform', `translateY(${away}%)`);
+      put(er, 'transform', `scale(${(1 + Math.min(1, p / 0.45) * 0.13).toFixed(4)})`); // 右と下の側面(紙の束): 表紙が立つ間に、手帳へ近づくように広げて画面の外へ出す
       put(desk, 'opacity', p > 0 ? 0 : 1);
       if (!film || p > 0) cv.classList.toggle('lift', p > 0); // コマを計算している間は外さない(戻りきってから外す)
       put(epsh, 'opacity', Math.min(1, Math.max(0, 2 - 2 * p)).toFixed(3));
@@ -60,15 +59,21 @@
     function dress() {
       if (inside) inside.remove();
       inside = null;
+      grow = 1;
       if (S.mode !== 'spread' || !pgL) return;
-      const f = front.getBoundingClientRect(), x0 = f.left - f.width, r = vp.getBoundingClientRect(), v = vp.cloneNode(true); // x0: 下りたときの左端(まだ動く前に測る)
+      const f = front.getBoundingClientRect(), r = vp.getBoundingClientRect(), v = vp.cloneNode(true); // まだ動く前に測る
+      grow = f.left / f.width; // 下りたとき、画面の左はしまで届く
       clean(v);
       inside = document.createElement('div');
       inside.className = app.className + ' epin';
-      Object.assign(v.style, { left: r.left - x0 + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+      Object.assign(v.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
       const edge = f.left + 2, copy = v.querySelectorAll('.pg');
       [pgL, pgR].forEach((pg, i) => { const b = pg.getBoundingClientRect(); if (b.width && b.left < edge) { copy[i].classList.add('stamped'); T.ink.stamp(pg, copy[i], 0, Math.min(b.width, edge - b.left)); } });
-      inside.append(v);
+      const dk = dock.cloneNode(true), q = dock.getBoundingClientRect(); // 下の道具も左のページの側にある
+      dk.removeAttribute('id');
+      Object.assign(dk.style, { position: 'absolute', left: q.left + 'px', top: q.top + 'px', bottom: 'auto' });
+      Object.assign(inside.style, { inset: 'auto', left: 0, top: f.height / 2 - (f.top + f.height / 2) / grow + 'px', width: f.left + 'px', height: innerHeight + 'px', transformOrigin: '0 0', transform: `scale(${1 / grow})` }); // 広げたときに、画面とぴったり同じ大きさ・場所
+      inside.append(v, dk);
       ep.prepend(inside);
     }
     async function open(v = 0) {
@@ -116,9 +121,69 @@
     cv.addEventListener('pointerup', e => end(e, false));
     cv.addEventListener('pointercancel', e => end(e, true));
     // iPhone Duo を開く・閉じる直後は、resize の時点でまだ大きさが決まっていないことがある → 表紙の大きさが変わるたびに合わせ直す
+    drawEdges();
+    addEventListener('resize', drawEdges);
     addEventListener('resize', placeCoverImage);
     addEventListener('orientationchange', () => setTimeout(placeCoverImage, 300));
-    if (window.ResizeObserver) new ResizeObserver(() => placeCoverImage()).observe(cv.querySelector('.front .fr'));
+    if (window.ResizeObserver) new ResizeObserver(() => { drawEdges(); placeCoverImage(); }).observe(cv.querySelector('.front .fr'));
+  }
+  // 表紙の側面(裏の板・紙の束・表の板の厚み)を、角の丸みに沿って描く。大きさは css の変数から取る
+  // 開くときに見える、表の板の角の側面: 丸みにそって細い板を並べる(真横を向いたとき、角がすき間にならないように)
+  function drawCorners(cv, r, bd) {
+    const f = cv.querySelector('.front'), W = f.offsetWidth, H = f.offsetHeight, N = 6, a = Math.PI / 2 / N, L = 2 * r * Math.sin(a / 2), R = r * Math.cos(a / 2), key = [W, H, r, bd].join();
+    if (f.dataset.fc === key) return;
+    f.dataset.fc = key;
+    f.querySelectorAll('.fc').forEach(e => e.remove());
+    for (const d of [-1, 1]) for (let i = 0; i < N; i++) { // d: -1 上の角 / 1 下の角
+      const q = a * (i + 0.5), x = W - r + R * Math.cos(q), y = (d < 0 ? r : H - r) + d * R * Math.sin(q) - L / 2, e = document.createElement('i');
+      e.className = 'side fc';
+      e.dataset.at = `${x - W},${y}`;
+      Object.assign(e.style, { left: x - bd + 'px', top: y - 1 + 'px', height: L + 2 + 'px', transform: `rotateZ(${d * q}rad) rotateY(90deg)` });
+      f.appendChild(e);
+    }
+  }
+  function drawEdges() {
+    const cv = document.getElementById('cover');
+    if (!cv) return;
+    const W = cv.offsetWidth, H = cv.offsetHeight, st = getComputedStyle(cv), v = k => parseFloat(st.getPropertyValue(k)) || 0;
+    const t = v('--t'), tl = v('--tl'), bd = v('--bs'), r = v('--r'), rl = v('--rl'), f = n => +n.toFixed(2);
+    // 角の曲線(円ではなく、辺からなめらかに入る)。a → b: 角から辺にそった向き
+    const K = [[1.528665, 0], [1.08849296, 0], [0.86840694, 0], [0.63149379, 0.07491139], [0.37282392, 0.16905956], [0.16905956, 0.37282392], [0.07491139, 0.63149379], [0, 0.86840694], [0, 1.08849296], [0, 1.528665]];
+    const corner = (x, y, sx, sy, rx, ry, back) => { // sx, sy: 角から内側への向き。back: 縦の辺から横の辺へ
+      const p = K.map(([a, b]) => `${f(x + sx * a * rx)} ${f(y + sy * b * ry)}`);
+      if (back) p.reverse();
+      return `${p[0]}C${p.slice(1, 4).join(' ')}C${p.slice(4, 7).join(' ')}C${p.slice(7).join(' ')}`;
+    };
+    // 外形から s だけ内側の形(上の辺はそろう。角の丸みはどの板・紙も同じ)
+    const shape = s => {
+      const l = tl ? s : 0;
+      return `M${corner(l, 0, 1, 1, rl, rl, true)}L${corner(W - s, 0, -1, 1, r, r)}L${corner(W - s, H - s, -1, -1, r, r, true)}L${corner(l, H - s, 1, -1, rl, rl)}Z`;
+    };
+    drawCorners(cv, r, v('--bd'));
+    const hole = shape(t + 7), ring = (s, c) => `<path d="${shape(s)}${hole}" fill="${c}"/>`; // 表紙の下に 7 だけもぐる
+    const im = coverImg && coverBox(), edge = (s, e, id) => im // 板の側面(s〜e)。写真の表紙なら、同じ写真の続き
+      ? `<clipPath id="${id}"><path clip-rule="evenodd" d="${shape(s)}${e > t - 1 ? hole : shape(e)}"/></clipPath><g clip-path="url(#${id})"><use href="#cvI@"/><path d="M0 0h${W}v${H}H0z" fill="rgba(0,0,0,.24)"/></g>`
+      : '';
+    let h = (im ? `<defs><image id="cvI@" href="${coverImg.url}" x="${f(im.x - im.W + W)}" y="${f(im.y)}" width="${f(im.w)}" height="${f(im.h)}" preserveAspectRatio="none"/></defs>` : '') + ring(0, 'var(--side)') + ring(1, 'var(--side2)') + ring(bd, 'var(--pg1)');
+    for (let s = bd + 1; s < t; s += 1.67) h += ring(s, 'var(--pg2)') + ring(s + 0.67, 'var(--pg1)');
+    h += `<g class="bs">${[3, 2, 1].map(k => ring(t - bd - k, 'rgba(0,0,0,.2)')).join('')}${ring(t - bd, 'var(--side)')}${edge(t - bd, t, 'cvA@')}</g>`;
+    h += edge(0, bd, 'cvB@');
+    if (tl) { // 背の下は板だけ
+      const d = `M${W / 2 - 17} ${H - t}h34v${t}h-34z`;
+      h += im ? `<clipPath id="cvC@"><path d="${d}"/></clipPath><g clip-path="url(#cvC@)"><use href="#cvI@"/><path d="${d}" fill="rgba(0,0,0,.24)"/></g>` : `<path d="${d}" fill="var(--side)"/>`;
+    }
+    cv.querySelectorAll('.edg').forEach((e, i) => {
+      const o = e.querySelector('svg');
+      if (o) o.remove();
+      e.insertAdjacentHTML('afterbegin', `<svg width="${W}" height="${H}" fill-rule="evenodd" aria-hidden="true">${h.replace(/(cv[ABCI])@/g, '$1' + i)}</svg>`);
+    });
+  }
+  // 写真の置き場所(見開きの全体 + 左右と下の側面 を、すき間なくおおう)。x, y, w, h は全体の左上から
+  function coverBox() {
+    const cv = document.getElementById('cover'), g = s => cv.querySelector(s), fw = g('.front .fr').offsetWidth, sw = g('.spine').offsetWidth;
+    const t = parseFloat(getComputedStyle(cv).getPropertyValue('--t')) || 0, W = fw * 2 + sw + t * 2, H = cv.offsetHeight, { im } = coverImg;
+    const k = Math.max(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+    return { W, H, w, h, x: (W - w) / 2, y: (H - h) / 2, t, fw, sw };
   }
   // 表紙の画像: 1枚を裏表紙・背・表表紙にまたがって出す(閉じた画面でも見開きと同じ割合で、右側が表表紙)
   function placeCoverImage() {
@@ -126,16 +191,23 @@
     if (!cv) return;
     const parts = [cv.querySelector('.back'), cv.querySelector('.spine'), cv.querySelector('.front .fr')];
     cv.classList.toggle('img', !!coverImg);
-    if (!coverImg) { parts.forEach(e => { e.style.backgroundImage = e.style.backgroundSize = e.style.backgroundPosition = ''; }); return; }
-    const fw = parts[2].offsetWidth, sw = parts[1].offsetWidth, H = Math.max(parts[1].offsetHeight, parts[2].offsetHeight), VW = fw * 2 + sw;
-    const { im, url } = coverImg, k = Math.max(VW / im.naturalWidth, H / im.naturalHeight);
-    const w = im.naturalWidth * k, h = im.naturalHeight * k, ox = (VW - w) / 2, oy = (H - h) / 2;
-    [0, fw, fw + sw].forEach((off, i) => {
-      const e = parts[i].style;
-      e.backgroundImage = `url("${url}")`;
-      e.backgroundSize = `${w}px ${h}px`;
-      e.backgroundPosition = `${ox - off}px ${oy}px`;
-    });
+    drawEdges();
+    const sides = [...cv.querySelectorAll('.side')];
+    if (!coverImg) { parts.concat(sides).forEach(e => { e.style.backgroundImage = e.style.backgroundSize = e.style.backgroundPosition = ''; }); return; }
+    const b = coverBox(), H = parts[2].offsetHeight, bd = parseFloat(getComputedStyle(cv).getPropertyValue('--bd')) || 0, right = b.t + b.fw * 2 + b.sw;
+    // dark: 側面は少し暗くして、面が変わったことがわかるように
+    const put1 = (e, x, y, dark) => {
+      const a = dark ? 'linear-gradient(rgba(0,0,0,.24), rgba(0,0,0,.24)), ' : '', p = `${b.x - x}px ${b.y - y}px`, z = `${b.w}px ${b.h}px`;
+      Object.assign(e.style, { backgroundImage: `${a}url("${coverImg.url}")`, backgroundSize: dark ? `auto, ${z}` : z, backgroundPosition: dark ? `0 0, ${p}` : p });
+    };
+    [b.t, b.t + b.fw, b.t + b.fw + b.sw].forEach((x, i) => put1(parts[i], x, 0));
+    // 開くときの側面: 表の面の右はし・下はしの続き
+    const g = c => cv.querySelector('.side.' + c), st = getComputedStyle(cv), r = parseFloat(st.getPropertyValue('--r')) || 0;
+    put1(g('sr'), right, r, true);
+    put1(g('sb'), right - b.fw, H, true);
+    put1(g('ra'), right - r + bd, 0, true);
+    put1(g('rb'), right, 0, true);
+    cv.querySelectorAll('.side.fc').forEach(e => { const [x, y] = e.dataset.at.split(',').map(Number); put1(e, right + x, y, true); });
   }
   // ゴムバンドの色('' = 赤、'none' = なし)
   function useBand(c) {
@@ -195,15 +267,28 @@
     dock.innerHTML = T.views.dock();
     bodyL.innerHTML = V.left(c) + T.views.foot(c, 'L');
     bodyR.innerHTML = V.right(c) + T.views.foot(c, 'R');
+    snapDots(pgL, pgR);
+    T.ink.fit(pgL, pgR); // これまでの手書きが、紙や行からはみ出さないように
     T.pics.render(bodyL);
     T.pics.render(bodyR);
     ttabs.innerHTML = T.views.topTabs(S.view); // 開いた画面も閉じた画面も、上のつめ
     tools.innerHTML = T.views.tools(c);
+    const sx = idx.scrollLeft;
     idx.innerHTML = T.views.index(c);
+    idx.scrollLeft = sx;
+    showMonth();
     relayout();
     const r = shownRange();
     if (r) T.google.ensure(r[0], r[1]);
     lookAhead();
+  }
+
+  // 閉じた画面: 月の数字は横に送る。いまの月(TODO・MEMO)が見えていなければ、見える所まで送る
+  function showMonth() {
+    const on = idx.querySelector('.on') || idx.querySelector('.today'), w = idx.clientWidth;
+    if (!on || idx.scrollWidth <= w) return;
+    const l = on.offsetLeft, r = l + on.offsetWidth, a = idx.scrollLeft;
+    if (l < a + 12 || r > a + w - 12) idx.scrollLeft = l - (w - on.offsetWidth) / 2;
   }
 
   // 予定を出している日付の範囲(Google からまだ読んでいなければ読む)
@@ -230,8 +315,8 @@
   }
 
   function relayout() {
+    snapDots(pgL, pgR); // 行の高さが決まってから、入りきる数を数える
     fit(bodyL);
-    snapDots(pgL, pgR);
     layerL.layout();
     layerR.layout();
   }
@@ -260,7 +345,7 @@
         if (cost < best) { best = cost; g = py; gx = px; }
       }
       xo = 0.5;
-    } else if (q('.wk')) { A = top(q('.wk')); g = near((bot(q('.wk')) - A) / 7); } // 週: 7行
+    } else if (q('.wk')) { A = top(q('.wk')); const h = (bot(q('.wk')) - A) / 7; g = near(h); q('.wk').style.setProperty('--n', Math.round(h / g)); } // 週: 7行
     else if (q('.tg')) { A = top(q('.ad')); g = (B - A - 62) / 30; } // 日: 終日 2目 + 1目 + 0〜24時 24目 + 1目 + TODAY 2目 + やること3行
     else if (q('.tdl')) { A = top(q('.tdl')); g = near(B - A); } // ToDo: 見出しと1行が2目
     else if (q('.yg')) { A = top(q('.yg')); g = (bot(q('.yg')) - A) / 32; } // 年: 4段 × 8目
@@ -418,13 +503,11 @@
     });
     place();
   }
-  // 窓は道具箱の左に、押したボタンの高さで出す(画面からはみ出さない)。位置は道具箱の中の長さで決める
-  // 窓は道具箱(上の横並び)のボタンの下、道具箱の右端にそろえる
+  // 窓は道具箱の上に、左はしをそろえて出す。矢印は押したボタンの真上
   function place() {
     const { el, btn } = pop;
-    el.style.maxWidth = Math.max(240, dock.getBoundingClientRect().left - 14) + 'px'; // 閉じた画面でも左がはみ出さない
-    el.style.setProperty('--ax', (btn.offsetLeft + btn.offsetWidth / 2 - (dock.offsetWidth - el.offsetWidth) - 6) + 'px');
-    el.style.setProperty('--ay', (btn.offsetTop + btn.offsetHeight / 2 - 6) + 'px'); // 道具が縦に並ぶとき: 窓の矢印をボタンの高さに
+    el.style.maxWidth = vp.getBoundingClientRect().right - dock.getBoundingClientRect().left - 12 + 'px'; // 閉じた画面でも右がはみ出さない
+    el.style.setProperty('--ax', btn.offsetLeft + btn.offsetWidth / 2 - 6 + 'px');
   }
   function openPop(btn, kind) {
     closePop();
@@ -606,7 +689,7 @@
     for (const b of document.querySelectorAll(OVER)) {
       if (b.disabled || b.dataset.act === 'photo') continue;
       const r = b.getBoundingClientRect();
-      if (r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return b;
+      if (r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && (!idx.contains(b) || x >= idx.getBoundingClientRect().left)) return b; // 横に送って隠れた月の数字は除く
     }
     return null;
   }
@@ -833,12 +916,13 @@
       const V = T.views[S.view], c = { single: S.mode === 'single', today: T.today() };
       bL.innerHTML = V.left(c) + T.views.foot(c, 'L');
       bR.innerHTML = V.right(c) + T.views.foot(c, 'R');
-      T.pics.render(bL);
-      T.pics.render(bR);
       zm.append(tr);
       try {
-        fit(bL);
         snapDots(L, R);
+        fit(bL);
+        T.ink.fit(L, R);
+        T.pics.render(bL);
+        T.pics.render(bR);
         if (c.single) { const pg = copyOf(S.side === 'R' && !V.full ? R : L); return dir > 0 ? { under: pg } : { front: pg }; }
         const l = V.full ? copyOf(L, 'L') : copyOf(L), r = V.full ? copyOf(L, 'R') : copyOf(R);
         return dir > 0 ? { under: r, back: l } : { under: l, back: r };
@@ -1007,7 +1091,7 @@
     vp.addEventListener('pointerdown', e => {
       if (tn && !tn.ending && (!sw || sw.id !== e.pointerId)) { sw = null; turnEnd(tn.mo.p > 0.5); return; } // 離した知らせが届かなかっためくりを片づける
       const pic = e.target.closest('.pic'); // 拡大中は、選んでいない写真の上からでもページを動かせる
-      if (e.pointerType === 'pen' || T.app.penActive() || e.button > 0 || e.target.closest('[data-nodraw]') || (pic && !(Z.k > 1 && !pic.classList.contains('sel'))) || pinch || (tn && !tn.ending)) return;
+      if (e.pointerType === 'pen' || T.app.penActive() || e.button > 0 || e.target.closest('[data-nodraw]') || (S.mode === 'single' && idx.contains(e.target)) || (pic && !(Z.k > 1 && !pic.classList.contains('sel'))) || pinch || (tn && !tn.ending)) return;
       if (Z.k > 1) { sw = { pan: true, id: e.pointerId, x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, go: false }; return; } // 拡大中は動かす
       if (tn) tn.tg = e.target; // 前のめくりの終わりぎわ
       sw = { id: e.pointerId, x: e.clientX, y: e.clientY, lp: 0, lt: e.timeStamp, v: 0, go: false };
@@ -1079,6 +1163,7 @@
     await T.google.load();
     useCoverImage(await T.store.get('coverImg', ''));
     useBand(await T.store.get('bandColor', ''));
+    await T.ink.markOld();
     S.mode = detectMode();
     layerL = new T.ink.Layer(pgL);
     layerR = new T.ink.Layer(pgR);

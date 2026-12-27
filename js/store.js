@@ -35,6 +35,11 @@ T.store = (function () {
     return mem[key];
   }
   const peek = key => mem[key];
+  // prefix で始まるものを全部 [[key, 値]...](メモリには残さない)
+  async function scan(prefix) {
+    if (db) { const r = IDBKeyRange.bound(prefix, prefix + '\uffff'), o = os('readonly'), [k, v] = await Promise.all([req(o.getAllKeys(r)), req(o.getAll(r))]); return k.map((x, i) => [x, v[i]]); }
+    return Object.keys(localStorage).filter(k => k.startsWith(LS + prefix)).map(k => [k.slice(LS.length), JSON.parse(localStorage.getItem(k))]);
+  }
   const ver = key => vers[key] || 0;
 
   // 書き込みは 0.3 秒まとめてから
@@ -95,5 +100,5 @@ T.store = (function () {
     }
   }
 
-  return { init, get, peek, ver, set, temp, drop, flushAll, dump, restore };
+  return { init, get, peek, scan, ver, set, temp, drop, flushAll, dump, restore };
 })();

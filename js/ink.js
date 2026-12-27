@@ -1,6 +1,6 @@
 /* 手書き
    ・ページの中の data-ink="キー" の部分(週の1日の行・月の1週・日の時間割・メモ欄)が書く場所
-   ・線はその場所の左上からの座標で、幅 408(data-w0 で変更可)を基準にした大きさで保存する。
+   ・線はその場所の左上からの座標で、幅 408(data-w0 で変更可。data-dy は縦のずらし)を基準にした大きさで保存する。
      開いた画面と閉じた画面でページの幅が変わっても、同じ場所に同じ形で出る
    ・Apple Pencil はどこでも書ける(ボタンの上を除く)。指は data-free の場所(メモ欄)だけ書ける */
 'use strict';
@@ -271,7 +271,7 @@ T.ink = (function () {
       this.regions = [...this.page.querySelectorAll('[data-ink]')].map(el => {
         const b = el.getBoundingClientRect();
         const w0 = +el.dataset.w0 || W0;
-        return { key: el.dataset.ink, x: (b.left - r.left) / z, y: (b.top - r.top) / z, w: b.width / z, h: b.height / z, s: b.width / z / w0, free: el.dataset.free, wide: el.classList.contains('pgink') };
+        return { key: el.dataset.ink, x: (b.left - r.left) / z, y: (b.top - r.top) / z + (+el.dataset.dy || 0), w: b.width / z, h: b.height / z, s: b.width / z / w0, free: el.dataset.free, wide: el.classList.contains('pgink') };
       });
       this.xregions = this.cross();
       this.draw();
@@ -289,7 +289,7 @@ T.ink = (function () {
       for (const l of this.partners()) {
         for (const el of l.page.querySelectorAll('[data-ink]')) {
           const b = el.getBoundingClientRect(), w0 = +el.dataset.w0 || W0;
-          out.push({ key: el.dataset.ink, x: (b.left - r.left) / z, y: (b.top - r.top) / z, w: b.width / z, h: b.height / z, s: b.width / z / w0 });
+          out.push({ key: el.dataset.ink, x: (b.left - r.left) / z, y: (b.top - r.top) / z + (+el.dataset.dy || 0), w: b.width / z, h: b.height / z, s: b.width / z / w0 });
         }
       }
       return out;
@@ -624,7 +624,7 @@ T.ink = (function () {
     for (const pg of pages) for (const el of pg.querySelectorAll('[data-ink]')) {
       const arr = T.store.peek('ink:' + el.dataset.ink);
       if (!arr || !arr.length) continue;
-      const b = el.getBoundingClientRect(), s = b.width / z / (+el.dataset.w0 || W0), x = (b.left - r.left) / z, y = (b.top - r.top) / z;
+      const b = el.getBoundingClientRect(), s = b.width / z / (+el.dataset.w0 || W0), x = (b.left - r.left) / z, y = (b.top - r.top) / z + (+el.dataset.dy || 0);
       if (!s) continue;
       for (const st of arr) {
         const q = bbox(st), m = (st.w || 1) * s + 2;
@@ -696,6 +696,46 @@ T.ink = (function () {
   const relayoutAll = () => layers.forEach(l => l.layout());
   const redrawAll = () => layers.forEach(l => { if (!l.a) l.draw(); });
   // 見えているページ(閉じた画面で画面の外にある隣のページは除く)
+  /* ---------- 前の版で書いた字の置き場所 ----------
+     v0.9.17 で道具を画面の下へ移し、紙が横に広く・低くなった。保存してある座標は変えず、出し方だけを合わせる
+     ・週・月の行: 前に書いた字が次の行にはみ出すときは、その分だけ上へずらす(data-dy。ページの中の px)
+     ・日の時間割: 前に書いた日は、同じ時刻の高さにくるように縮める(幅の基準 data-w0 を大きくする)
+     ・メモ欄・ページ全体の枠: 書いたものが紙の外へ出るときだけ、入るように縮める(data-w0) */
+  const OLD = 'old17', OLDH = { spread: { wr: 89, mr: 315, dg: 458 }, single: { wr: 103, mr: 767, dg: 528 } }; // 前の版の高さ(幅 408 のとき)。mr は月の全部の行
+  const boxes = (ink, img) => (ink || []).filter(st => st.p && st.p.length).map(bbox).concat((img || []).map(q => [q.x, q.y, q.x + q.w, q.y + q.h]));
+  // はじめて動かしたとき1回だけ: いま字や写真のある行・時間割の、上と下を覚える
+  async function markOld() {
+    if (await T.store.get(OLD, null)) return;
+    const out = {};
+    for (const k of ['wr:', 'mr:', 'dg:']) for (const t of ['ink:', 'img:']) for (const [key, v] of await T.store.scan(t + k)) {
+      const b = t === 'ink:' ? boxes(v) : boxes(null, v), id = key.slice(4), o = out[id];
+      if (b.length) out[id] = [Math.min(...b.map(q => q[1]), o ? o[0] : Infinity), Math.max(...b.map(q => q[3]), o ? o[1] : -Infinity)].map(Math.round);
+    }
+    T.store.set(OLD, out);
+  }
+  const kept = new Map(); // いちど縮めた場所は、手帳を開いている間はそのまま(消すたびに大きさが変わらないように)
+  function fit(...pages) {
+    const mode = T.state.mode, old = T.store.peek(OLD) || {}, was = OLDH[mode];
+    for (const pg of pages) {
+      const P = pg.getBoundingClientRect(), n = pg.querySelectorAll('.mg > .mr').length;
+      if (P.width) for (const el of pg.querySelectorAll('.pb [data-ink]')) {
+        const key = el.dataset.ink, kind = key.slice(0, 2), b = el.getBoundingClientRect(), s = b.width / W0, o = old[key];
+        if (!s) continue;
+        if (was[kind]) {
+          const h = b.height / s, h0 = kind === 'mr' ? was.mr / n : was[kind];
+          if (o && kind === 'dg') el.dataset.w0 = (W0 * Math.max(1, Math.min(1.35, h0 / h))).toFixed(1);
+          else if (o) { const d = Math.min(Math.min(o[1], h0) - h, o[0]); if (d > 0.5) el.dataset.dy = (-d * el.offsetWidth / W0).toFixed(1); }
+          continue;
+        }
+        const all = boxes(T.store.peek('ink:' + key), T.store.peek('img:' + key)), id = mode + key, H = (P.bottom - b.top) / s, W = el.dataset.free === undefined ? Infinity : (P.right - b.left) / s;
+        if (!all.length) { kept.delete(id); continue; }
+        const over = (a, z, lim) => z > lim + 3 && ((a + z) / 2 > lim - 4 || z - a < 60) ? z / (lim - 4) : 1; // 長い線が少し出ているだけなら、そのまま
+        const f = Math.min(1.6, all.reduce((m, q) => Math.max(m, over(q[1], q[3], H), over(q[0], q[2], W)), kept.get(id) || 1));
+        kept.set(id, f);
+        if (f > 1.005) el.dataset.w0 = (W0 * f).toFixed(1);
+      }
+    }
+  }
   const pageLayers = () => [...layers].filter(l => { if (!l.isPage()) return false; const r = l.page.getBoundingClientRect(); return r.width > 0 && r.right > 1 && r.left < innerWidth - 1; });
   const dropFinger = () => layers.forEach(l => l.dropFinger());
 
@@ -719,5 +759,5 @@ T.ink = (function () {
     return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"${st.o !== undefined ? ` stroke-opacity="${st.o}"` : ''}/>`).join('')}</svg>`;
   }
 
-  return { Layer, undo, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut, _ahead: ahead };
+  return { Layer, markOld, fit, undo, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut, _ahead: ahead };
 })();

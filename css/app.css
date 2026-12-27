@@ -37,22 +37,18 @@ p { margin: 0; }
 /* ---------- 画面の骨組み ---------- */
 #app {
   position: absolute; inset: 0; display: flex; flex-direction: column;
-  padding: var(--sat) var(--dockw) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: var(--sat) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
-/* 右端の道具箱: 画面の右の帯(時計の下)。帯がない画面では 52px あける */
-:root { --dockw: max(env(safe-area-inset-right), 52px); }
-.dock {
-  position: fixed; z-index: 30; right: 0; top: 50%; transform: translateY(-50%); width: var(--dockw);
-  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0;
-}
-.dock .tool { width: 44px; height: 44px; }
-/* 見開き: 道具箱は上のつめの並びの右(右の列をなくして、ページを広げる) */
-#app.spread, #app.single { padding-right: env(safe-area-inset-right); }
-#app.spread + .dock, #app.single + .dock { top: calc(var(--sat) + 1px); right: calc(env(safe-area-inset-right) + 38px); transform: none; width: auto; flex-direction: row; gap: 2px; padding: 0; }
-#app.spread + .dock .tool, #app.single + .dock .tool { width: 40px; height: 32px; border-radius: 8px; }
-#app.spread + .dock .tool .swc, #app.single + .dock .tool .swc { width: 18px; height: 18px; }
-#app.spread + .dock .pp, #app.single + .dock .pp { right: 0; top: calc(100% + 8px); }
-#app.spread + .dock .pp::before, #app.single + .dock .pp::before { right: auto; left: var(--ax, 20px); top: -6px; transform: rotate(-45deg); }
+/* 道具箱と月の数字: 画面の下に横1列(2026-12-27)。--bb: 下のすき間(ホームのバーの分) / --bh: 列の高さ / --bar: ページの下にあける分 */
+:root { --bb: max(34px, env(safe-area-inset-bottom)); --bh: 34px; --bar: calc(var(--bb) + var(--bh) + 4px); }
+.dock { position: fixed; z-index: 30; left: calc(env(safe-area-inset-left) + 32px); bottom: var(--bb); height: var(--bh); display: flex; }
+.dock .tool { width: 40px; height: var(--bh); border-radius: 4px; }
+.dock .tool .swc { width: 18px; height: 18px; }
+#app.single + .dock { left: calc(env(safe-area-inset-left) + 12px); }
+#app.single + .dock .tool { width: 33px; }
+body:has(.scrim) .dock { z-index: 19; } /* 入力のカードが出ている間は、その下に */
+.vp::after { content: ''; position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: calc(var(--bar) - 1px); background: linear-gradient(var(--g3), var(--g3)) 286px 10px / 1px 20px no-repeat var(--paper); } /* 列の地(拡大したページが下に透けないように)と、道具と月の間の線 */
+.single .vp::after { background-position-x: 215px; }
 .vp { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .zm { position: absolute; inset: 0; transform-origin: 0 0; } /* 2本指で拡大する所(ページだけ) */
 .track { position: absolute; inset: 0; display: flex; }
@@ -71,7 +67,7 @@ canvas.ink { position: absolute; left: 0; top: 0; pointer-events: none; z-index:
 .vp.turning .zm canvas.ink { visibility: hidden; }
 .stage { visibility: hidden; transform: none !important; transition: none !important; pointer-events: none; } /* 裏でページを組む所 */
 .turnhold { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none; } /* 指の下にあった部分を残しておく所 */
-.turnl { position: absolute; inset: 0; z-index: 6; overflow: hidden; pointer-events: none; }
+.turnl { position: absolute; inset: 0 0 var(--bar); z-index: 6; overflow: hidden; pointer-events: none; }
 .tunder, .tsheet { position: absolute; z-index: 0; } /* 重なりをそれぞれ閉じる(ないと、下のページの影が紙の上に出る) */
 .tunder { overflow: hidden; }
 .half, .inv, .face.fr, .face.bk { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -92,32 +88,27 @@ canvas.sk.un { z-index: 0; }
 canvas.sk.ov { z-index: 2; }
 
 /* 開いた画面 = 見開き(上に見出しのつめ、右に月のつめの場所をあける) */
-.spread .track { padding: 34px 38px 6px 10px; }
-#app.spread { padding-bottom: 0; } /* 下の帯(ホームのバー)までページを出す */
+.spread .track { padding: 46px 10px var(--bar); }
 .spread .pg { flex: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
 .spread .fold { display: block; width: 3px; flex-shrink: 0; background: var(--fold); }
-.spread .L .pb { padding: 8px 30px 14px 26px; }
-.spread .R .pb { padding: 8px 26px 14px 30px; }
+.spread .L .pb { padding: 8px 30px 6px 26px; }
+.spread .R .pb { padding: 8px 26px 6px 30px; }
 
 /* 閉じた画面 = 1ページ + 下のタブ */
-#app.single { padding-bottom: 0; background: var(--paper); }
-.single { --ft: calc(18px + max(10px, env(safe-area-inset-bottom))); } /* --ft: ページの下の帯(●○とホームのバーの分)。ページは画面の下の端まで */
-.single.full { --ft: 0px; }
-/* 閉じた画面も見開きと同じ並び: 上の机の帯に道具、月のつめはページの右の外(机の帯) */
-.single .vp { background: var(--desk); }
-#app.single + .dock { right: calc(env(safe-area-inset-right) + 24px); gap: 1px; }
-#app.single + .dock .tool { width: 34px; }
+#app.single { background: var(--paper); }
+.single { --ft: 24px; } /* --ft: ページの下の帯(●○ の分) */
+.single.full { --ft: 6px; }
 /* 閉じた画面の上のつめ: 開いた画面と同じ形。幅が狭いので漢字だけ */
 .single .ttabs { position: absolute; z-index: 4; left: 6px; top: 8px; display: flex; gap: 2px; }
 .single .tt { padding: 0 7px; }
 .single .tt .mono { display: none; }
-.single .zm { right: 24px; overflow: hidden; } /* 隣のページが月のつめのすき間からのぞかないように */
-.single .track { top: 34px; width: 200%; } /* 左右のページの入れかえに動きを付けない(付けると、めくり終わりに画面が横からすべって見える) */
+.single .zm { overflow: hidden; }
+.single .track { top: 46px; bottom: var(--bar); width: 200%; } /* 左右のページの入れかえに動きを付けない(付けると、めくり終わりに画面が横からすべって見える) */
 .single .pg { width: 50%; flex-shrink: 0; }
 .single.side-R .track { transform: translateX(-50%); }
 .single .L .pb, .single .R .pb { padding: 6px 18px var(--ft); }
 .foot { position: absolute; left: 0; right: 0; bottom: 0; height: var(--ft); }
-.dots { width: 132px; height: min(36px, 100%); margin: 0 auto; padding-top: 11px; display: flex; align-items: flex-start; justify-content: center; gap: 6px; }
+.dots { width: 132px; height: min(36px, 100%); margin: 0 auto; padding-top: 10px; display: flex; align-items: flex-start; justify-content: center; gap: 6px; }
 .dots i { width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--ink); }
 .dots i.on { background: var(--ink); }
 .tabbar { height: 52px; display: flex; border-top: 1px solid var(--ink); background: var(--paper); }
@@ -202,7 +193,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 /* 見開きの月: 2ページ分の1枚。マスが広いので、予定は時刻つきで字を大きく */
 .full .pg.R, .full .fold { display: none; }
 .spread.full .pg.L::after { content: ''; position: absolute; z-index: 3; left: calc(50% - 1.5px); top: 0; bottom: 0; width: 3px; background: var(--fold); pointer-events: none; } /* 見開きの真ん中の折り目(ここを軸にめくれる) */
-.spread.full .L .pb { padding: 8px 28px 14px; } /* 左右を同じにして、真ん中の列の境 = 折り目 */
+.spread.full .L .pb { padding: 8px 28px 6px; } /* 左右を同じにして、真ん中の列の境 = 折り目 */
 .spread.full .wd { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .spread.full .mg { position: relative; padding-right: 12.5%; } /* 右の 1/8 は通しのメモ欄 */
 .spread.full .mc:nth-child(4) { padding-right: 6px; }
@@ -285,8 +276,8 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 /* ---------- 右ページ(メモ) ---------- */
 /* いちばん上の段の右: ページ送り・＋ページ・Google・＋予定。上の端から 20px は iPhone が使うので、つめと同じ高さに */
 .tb { position: absolute; z-index: 4; top: 20px; height: 26px; display: flex; align-items: center; }
-.spread .tb { left: calc(50% + 11.5px); right: 74px; } /* 右のページの中身の幅 */
-.single .tb { right: 5px; }
+.spread .tb { left: calc(50% + 30.5px); right: 36px; } /* 右のページの中身の幅 */
+.single .tb { right: 10px; }
 .tb .sp { flex: 1; }
 .tb button { position: relative; height: 26px; } .single .tb .btn { height: 24px; } /* 下のペンの枠とすき間をあける */
 .tb button::after { content: ''; position: absolute; inset: 0 -3px -9px; } .single .tb button::after { bottom: -4px; } /* 押せる所は下に広めに */
@@ -321,22 +312,23 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .tt .mono { font-size: 12px; color: var(--g3); }
 .tt.on { height: 30px; margin-top: -4px; background: var(--paper); border-color: var(--paper); color: var(--ink); font-weight: 700; box-shadow: 0 -1px 3px rgba(0, 0, 0, .08); }
 .tt.on .mono { color: var(--ink); }
-.idx { position: absolute; z-index: 4; display: flex; flex-direction: column; gap: 2px; }
-.idx .y { height: 16px; flex-shrink: 0; font-size: 11px; line-height: 16px; color: var(--g2); text-align: center; letter-spacing: .02em; }
+/* 月の数字: 道具の右。閉じた画面は横に送る(両はしは薄くして、続きがあることを見せる) */
+.idx { position: absolute; z-index: 4; bottom: var(--bb); height: var(--bh); display: flex; }
+.spread .idx { left: 300px; right: 36px; }
+.single .idx { left: 218px; right: 6px; padding: 0 12px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; -webkit-mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); }
+.single .idx::-webkit-scrollbar { display: none; }
+.idx .y { flex: 0 0 auto; padding-right: 10px; font-size: 12px; line-height: var(--bh); color: var(--g2); }
 .idx .m {
-  flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center;
-  font-family: var(--mono); font-weight: 500; font-size: 14px; color: var(--g1);
-  background: #ECE8DF; border: 1px solid #CDC7BA; border-left: 0; border-radius: 0 5px 5px 0;
+  flex: 1 1 0; position: relative; z-index: 0; display: flex; align-items: center; justify-content: center;
+  font-family: var(--mono); font-weight: 500; font-size: 14px; color: var(--g3);
 }
-.idx .m.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-.idx .m.today::after { content: ''; position: absolute; top: 4px; right: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--red); }
-.idx .gap { height: 10px; flex-shrink: 0; }
-.idx .s { flex: 0 0 58px; font-size: 12px; letter-spacing: .12em; }
-.idx .s span { writing-mode: vertical-rl; }
-.spread .idx { right: 9px; top: 50px; bottom: 26px; width: 29px; }
-.single .idx { right: 1px; top: 50px; bottom: calc(8px + var(--ft)); width: 23px; }
-.single .idx .m { font-size: 12px; }
-.single .idx .s { flex-basis: 50px; font-size: 10.5px; }
+.single .idx .m { flex: 1 0 30px; }
+.idx .m.on { color: var(--paper); } /* 今いる月は黒い丸 */
+.idx .m.on::before { content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--pad); }
+.idx .m.today:not(.on)::after { content: ''; position: absolute; left: calc(50% + 7px); top: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--o); } /* 今日のある月 */
+.idx .gap { flex: 0 0 8px; }
+.idx .s, .single .idx .s { flex: 0 0 48px; font-size: 12px; letter-spacing: .06em; }
+.idx .s.on { color: var(--ink); font-weight: 700; } .idx .s.on::before { content: none; } /* TODO・MEMO は丸にせず太字だけ */
 
 /* ---------- ペン・消しゴムの太さの窓 ---------- */
 .szp { position: absolute; z-index: 6; display: flex; gap: 4px; padding: 8px 10px 6px; background: var(--paper); border: 1px solid var(--ink); box-shadow: 0 8px 22px rgba(0, 0, 0, .14); color: var(--ink); }
@@ -355,13 +347,9 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 /* ---------- ペン(種類・太さ・不透明度・色)と消しゴムの窓 ---------- */
 .tool .swc { width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px #BDBDBD; }
 .tool.pn.on { box-shadow: inset 0 0 0 1.5px var(--ink); }
-.pp { position: absolute; z-index: 8; width: 318px; max-width: calc(100vw - 72px); padding: 8px 14px 14px; background: var(--paper); border: 1px solid var(--ink); box-shadow: 0 8px 22px rgba(0, 0, 0, .16); color: var(--ink); touch-action: none; }
+.pp { position: absolute; z-index: 8; left: 0; bottom: calc(100% + 10px); width: 318px; max-width: calc(100vw - 72px); padding: 8px 14px 14px; background: var(--paper); border: 1px solid var(--ink); box-shadow: 0 8px 22px rgba(0, 0, 0, .16); color: var(--ink); touch-action: none; }
 .pp.er { width: 260px; }
-.pp { right: calc(100% + 4px); }
-.pp::before {
-  content: ''; position: absolute; right: -6px; top: var(--ay, 22px); width: 10px; height: 10px; background: var(--paper);
-  border-right: 1px solid var(--ink); border-top: 1px solid var(--ink); transform: rotate(45deg);
-}
+.pp::before { content: ''; position: absolute; left: var(--ax, 14px); bottom: -6px; width: 10px; height: 10px; background: var(--paper); border-right: 1px solid var(--ink); border-bottom: 1px solid var(--ink); transform: rotate(45deg); }
 .pp h4 { font: 400 12px var(--jp); color: var(--g1); margin: 10px 0 6px; display: flex; justify-content: space-between; }
 .pp h4 .mono { font-size: 12.5px; color: var(--ink); }
 .pp .row { display: flex; gap: 6px; align-items: center; }
@@ -391,7 +379,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .pp .pv { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; border: 1px solid var(--rule); }
 
 /* ---------- 表紙(黒い布張り + 赤いゴムバンド)。見開き = 裏表紙・背表紙・表表紙で画面いっぱい ---------- */
-.cover { position: fixed; inset: 0; z-index: 40; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; perspective: 2400px; background: transparent; }
+.cover { position: fixed; inset: 18px 0 18px 18px; z-index: 40; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; perspective: 2400px; background: transparent; }
 .bk2 { position: absolute; inset: 0; display: flex; transform-style: preserve-3d; }
 .cvp { position: relative; overflow: hidden; background-color: #232220; background-repeat: no-repeat; }
 .cloth, .cvp.back, .cvp.spine, .front .fr {
@@ -410,12 +398,12 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .cv-sub { margin-top: 16px; font-family: var(--mono); font-weight: 500; font-size: 13px; letter-spacing: .22em; color: #8E897F; }
 .cv-foot { margin-top: auto; }
 .cv-name { font-size: 15px; letter-spacing: .3em; color: #8E897F; }
-.band { position: absolute; right: 64px; top: 0; bottom: 0; width: 10px; z-index: 3; background: var(--band, #B23A2B); } /* ゴムバンド: 平らな1色(色は設定で選ぶ) */
+.band { position: absolute; right: 64px; top: 0; bottom: 0; width: 11px; z-index: 3; } /* ゴムバンド(色は設定で選ぶ。ふくらみは下の「表紙の厚み」) */
 .cover.noband .band { display: none; }
 /* 画像の表紙: 1枚の画像を裏表紙・背・表表紙にまたがって出す(位置は JS で合わせる)。字は消して、ゴムバンドは残す */
 .cover.img .cv-in, .cover.img .bmark, .cover.img .sp-t { display: none; }
 /* 開く: 表表紙が背を軸に左へめくれる。裏(見返し)は、下にくる左のページの写し → 下りたらそのまま左のページになる(動きは JS) */
-.cvsh { position: absolute; left: calc(50% + 17px); right: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .38), rgba(0, 0, 0, .12) 45%, rgba(0, 0, 0, .04)); will-change: opacity; } /* 開いていく間、右のページに落ちる影 */
+.cvsh { position: absolute; inset: 0; border-radius: 0 var(--r) var(--r) 0; background: linear-gradient(90deg, rgba(0, 0, 0, .38), rgba(0, 0, 0, .12) 45%, rgba(0, 0, 0, .04)); will-change: opacity; } /* 開いていく間、右のページに落ちる影 */
 .epin { position: absolute; inset: 0; overflow: hidden; background: var(--desk); }
 .epin .vp { position: absolute; flex: none; }
 .ep canvas { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
@@ -484,7 +472,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .inkbox .ph { position: absolute; left: 10px; top: 8px; font-size: 11.5px; color: var(--g3); }
 
 .toast {
-  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 74px); transform: translateX(-50%);
+  position: fixed; left: 50%; bottom: calc(var(--bar) + 12px); transform: translateX(-50%);
   width: max-content; max-width: min(90vw, 440px); z-index: 30; padding: 9px 14px; background: var(--ink); color: var(--paper);
   font-size: 13px; line-height: 1.5; opacity: 0; transition: opacity .2s; pointer-events: none;
 }
@@ -566,12 +554,6 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .spread .fold { width: 1px; }
 .tt { background: none; border: 0; color: var(--g3); padding: 0 10px; }
 .tt.on { height: 26px; margin-top: 0; background: none; box-shadow: inset 0 -2px 0 var(--ink); }
-.idx .m, .idx .s { background: none; border: 0; color: var(--g3); }
-.idx .m.on { z-index: 0; background: none; color: var(--paper); } /* 今いる月は黒い丸 */
-.idx .m.on::before { content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--ink); }
-.idx .s.on { background: none; color: var(--ink); font-weight: 700; }
-.idx .s.on::before { content: none; } /* TODO・MEMO は丸にせず太字だけ */
-.idx .m.today::after { background: var(--ink); }
 .td { background: var(--ink); }
 .single .vp { background: var(--paper); }
 /* 月のカレンダーの予定は字をひとつ小さく(切れずに読める) */
@@ -601,34 +583,21 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 }
 .red { color: var(--g3) !important; }
 .mo .mn { color: #BDBAB2; } .mo .mn.red { color: #C9C6BE !important; }
-.td { background: var(--o); }
 .tdy { color: var(--ink); } .tdy::before { background: var(--o); }
-.idx .m.today::after { background: var(--o); }
-.ydays .now::before { background: var(--o); }
+.ydays .now::before { background: var(--pad); }
 .imp .tx, .imp .sg { color: var(--ink); }
 .tt .mono, .sub, .wm, .nl, .nt, .idx .y { font-family: var(--lab); }
 .tool .swc { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px #A9A69E; }
 .dw, .nt, .wm { letter-spacing: .16em; }
 .nt::before, .tdh > .mono::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 7px; vertical-align: -2px; border-radius: 50%; background: var(--pad) radial-gradient(circle at 70% 30%, var(--y) 1.8px, transparent 2.3px); }
 .tt { position: relative; } .tt.on { box-shadow: none; } .tt.on::before { content: ''; position: absolute; left: 1px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--o); }
-.idx .m.on::before { background: var(--pad) radial-gradient(circle at 72% 28%, var(--y) 2px, transparent 2.5px); }
 .btn { border-radius: 4px; }
 .tool.pn.on, .tool.er.on { border-radius: 4px; }
 .pb .pgink { position: absolute; inset: calc(0px - var(--up)) 0 var(--ft, 0px); pointer-events: none; } /* ページ全体に書ける枠(ToDo・年の左)。--up: 前の版より見出しを上げた分。枠も同じだけ上げて、前に書いた字と見出しの位置関係を保つ */
 .spread { --up: 44px; } .single { --up: 10px; }
 @media (orientation: landscape) { :root { --sat: 0px; } } /* 横長の画面(開いた画面)では上の余白はない。ホームから戻ったとき iPhone が誤った値を返しても下にずれない */
-/* ===== 道具の置き場所 B1(2026-12-21): 画面の上端(iPhone が通知センターのために見張る約 20pt)から離す =====
-   道具は右の列の上に縦に、月の数字はその下。つめとページは 12px 下げる(つめは上から 20px より下) */
+/* つめは画面の上端(iPhone が通知センターのために見張る約 20pt)から離す */
 .spread .ttabs, .single .ttabs { top: 20px; }
-.spread .track { padding-top: 46px; padding-right: 48px; } /* 右の列(道具・月の数字)の幅 */
-.single .track { top: 46px; }
-#app.spread + .dock, #app.single + .dock { top: calc(var(--sat) + 50px); right: env(safe-area-inset-right); width: 46px; transform: none; flex-direction: column; gap: 2px; padding: 0; }
-#app.spread + .dock .tool, #app.single + .dock .tool { width: 42px; height: 32px; }
-#app.spread + .dock .pp, #app.single + .dock .pp { right: calc(100% + 8px); top: 0; }
-#app.spread + .dock .pp::before, #app.single + .dock .pp::before { left: auto; right: -6px; top: var(--ay, 14px); transform: rotate(45deg); }
-.spread .idx { top: 226px; right: 13px; } .spread .idx .s { flex-basis: 40px; }
-.single .zm { right: 46px; } .single .idx { right: 11px; top: 226px; } .single .idx .s { flex-basis: 38px; }
-@media (max-height: 640px) { #app.spread + .dock, #app.single + .dock { gap: 0; } #app.spread + .dock .tool, #app.single + .dock .tool { height: 28px; } .spread .idx, .single .idx { top: 192px; } .spread .idx .s, .single .idx .s { flex-basis: 32px; } } /* 短い画面: 月のつめを 20px 以上に */
 /* ===== なげなわ(2026-12-21) ===== */
 .lsv { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 25; pointer-events: none; overflow: visible; }
 .lsv path { fill: rgba(242, 106, 27, .06); stroke: var(--o); stroke-width: 1.6; stroke-dasharray: 5 4; }
@@ -644,9 +613,6 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .lsbar.colors { flex-wrap: wrap; max-width: 268px; gap: 2px; }
 .lsbar.colors button { width: 36px; height: 32px; padding: 0; justify-content: center; border: 0; }
 .lsbar.colors button i { width: 20px; height: 20px; box-shadow: 0 0 0 1.5px #555; }
-/* 道具が6つ: 月の数字をその下に */
-.spread .idx, .single .idx { top: 260px; }
-@media (max-height: 640px) { #app.spread + .dock .tool, #app.single + .dock .tool { height: 26px; } .spread .idx, .single .idx { top: 212px; } .idx .gap { height: 4px; } }
 .tool.ls.on { box-shadow: inset 0 0 0 1.5px var(--ink); border-radius: 4px; } /* なげなわも選んでいる四角 */
 /* なげなわのロック(2026-12-22) */
 .lsbar button svg { flex-shrink: 0; }
@@ -664,41 +630,62 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .tdl .empty { height: calc(var(--g, 16px) * 2); padding: 0; margin: 0; display: flex; align-items: center; }
 .yg { padding: 0; row-gap: 0; } /* 年: 4段 × 8目。月の名前が2目 */
 .ymh { height: calc(var(--g, 16px) * 2); }
+/* ===== チェック反映(2026-12-27): つめは英字だけ・曜日と日付をドットに乗せる・今日は数字だけ黒い丸 ===== */
+.tt .mono { font-size: 12px; } .tt:not(.on) .mono { color: var(--g3); }
+.single .tt { padding: 0 5px 0 6px; } .single .tt .mono { display: inline; font-size: 11px; letter-spacing: 0; }
+.single .tt.on::before { left: 0; width: 4.5px; height: 4.5px; margin-top: -2.2px; } .single .ttabs { left: 11px; gap: 0; } .single .npa { padding: 0 4px; }
+/* 週の行: --n = 行の高さ(目の数)。字の下の線を、曜日は1目め・日付は3目めに乗せる。予定は1目め・真ん中・下から1目めの3行 */
+.row { padding: 0; gap: 0; --lh: calc(var(--g, 16px) * (var(--n, 5) - 2) / 2); }
+.row .dl { position: relative; width: 46px; margin-right: calc(var(--g, 16px) * 4 - 46px); padding: 0; gap: 0; } /* 押せる幅(ペンで書けない所)は前と同じ 46px */
+.row .dw, .row .dn { position: absolute; left: 0; line-height: 0; white-space: nowrap; }
+.row .dw { top: calc(var(--g, 16px) - .4em); } .row .dn { top: calc(var(--g, 16px) * 3 - .4em); }
+.row .items { gap: 0; margin-top: calc(var(--g, 16px) - var(--lh) / 2 - 5.4px); }
+.row .it { height: var(--lh); flex-shrink: 0; align-items: center; } .row .hol { height: var(--lh); flex-shrink: 0; line-height: var(--lh); }
+.row .it .tx, .row .it .tm { line-height: 1.2; }
+.row .more { bottom: calc(var(--g, 16px) * .3); }
+.row .dl.now .dn { z-index: 0; color: var(--paper) !important; } /* 今日は、数字だけを黒い丸で囲む(ドット2目ぶん。数字の位置はほかの日と同じ) */
+.row .dl.now .dn::before { content: ''; position: absolute; z-index: -1; left: 50%; top: .05em; width: calc(var(--g, 16px) * 2); height: calc(var(--g, 16px) * 2); margin: calc(0px - var(--g, 16px)) 0 0 calc(0px - var(--g, 16px)); border-radius: 50%; background: var(--pad); pointer-events: none; }
 /* ===== 表紙の厚み(2026-12-27): 表の板・紙の束(小口)・裏の板 =====
    少し手前の下から見た形。開いた画面は左右と下、閉じた画面は右と下に側面が見える。
-   --t: 側面の幅 / --tl: 左の側面の幅 / --bd: 板の厚み / --u: 側面が表紙の下にもぐる分 / --cr: 板の角の丸み */
-.cover { --t: 16px; --tl: 16px; --bd: 3px; --u: 7px; --cr: 6px; --side: #100F0E; --side2: #1B1A18; --pg1: #DEDBD2; --pg2: #B3AFA4; }
+   角は板も紙も、画面の角と平行(画面の角 − まわりの余白 18px。開 55 → 37・閉 59 → 41)。閉じた画面の背の側だけ 8px。まわりは 18px あける(開いた画面の右は、時計の帯が余白になる)。側面の絵は drawEdges()(app.js)が描く。
+   --t: 閉じているときに見える側面の幅(板 --bs + 紙 + 板 --bs) / --bd: 開くときに見える板の厚み / --r: 角の丸み / --rl: 左の角 */
+.cover { --t: 20px; --tl: 20px; --bs: 5px; --bd: 10px; --r: 37px; --rl: 37px; --side: #100F0E; --side2: #1B1A18; --pg1: #DEDBD2; --pg2: #B3AFA4; }
 .cover .bk2 { inset: 0 var(--t) var(--t) var(--tl); }
-.cvdesk { position: absolute; inset: 0; background: var(--desk); } /* 角の外に見える机(開きはじめたら消す) */
-.edg { position: absolute; will-change: transform; background-origin: content-box, content-box; background-clip: content-box, content-box; }
-.edg::before { content: ''; position: absolute; transition: opacity .1s; } /* 表の板の側面。右側は、表紙が持ちあがったら表紙のほうに見えるので消す */
-.cover.lift .er::before, .cover.lift .eb2::before, .cover.lift .bandb { opacity: 0; }
-.edg.er, .edg.el { top: 0; bottom: 0; }
-.edg.er { right: 0; width: calc(var(--t) + var(--u)); padding-left: var(--u); clip-path: polygon(0 0, var(--u) 0, 100% var(--t), 100% 100%, var(--u) calc(100% - var(--t)), 0 calc(100% - var(--t)));
-  background-image: linear-gradient(90deg, transparent calc(100% - var(--bd)), var(--side2) calc(100% - var(--bd)) calc(100% - 1px), var(--side) 0), repeating-linear-gradient(90deg, var(--pg1) 0 1px, var(--pg2) 1px 1.67px); }
-.edg.er::before { inset: 0 auto 0 0; width: calc(var(--u) + var(--bd) + 3px); background: linear-gradient(90deg, var(--side) calc(100% - 3px), rgba(0, 0, 0, .5) calc(100% - 3px), transparent); }
-.edg.el { left: 0; width: calc(var(--tl) + var(--u)); padding-right: var(--u); clip-path: polygon(100% 0, calc(100% - var(--u)) 0, 0 var(--t), 0 100%, calc(100% - var(--u)) calc(100% - var(--t)), 100% calc(100% - var(--t)));
-  background-image: linear-gradient(270deg, transparent calc(100% - var(--bd)), var(--side2) calc(100% - var(--bd)) calc(100% - 1px), var(--side) 0), repeating-linear-gradient(270deg, var(--pg1) 0 1px, var(--pg2) 1px 1.67px); }
-.edg.el::before { inset: 0 0 0 auto; width: calc(var(--u) + var(--bd) + 3px); background: linear-gradient(270deg, var(--side) calc(100% - 3px), rgba(0, 0, 0, .5) calc(100% - 3px), transparent); }
-.edg.eb1, .edg.eb2 { bottom: 0; height: calc(var(--t) + var(--u)); padding-top: var(--u);
-  background-image: linear-gradient(180deg, transparent calc(100% - var(--bd)), var(--side2) calc(100% - var(--bd)) calc(100% - 1px), var(--side) 0), repeating-linear-gradient(180deg, var(--pg1) 0 1px, var(--pg2) 1px 1.67px); }
-.edg.eb1::before, .edg.eb2::before { inset: 0 0 auto 0; height: calc(var(--u) + var(--bd) + 3px); background: linear-gradient(180deg, var(--side) calc(100% - 3px), rgba(0, 0, 0, .5) calc(100% - 3px), transparent); }
-.edg.eb1 { left: 0; right: calc(50% - 17px); clip-path: polygon(var(--tl) 0, 100% 0, 100% 100%, 0 100%, var(--tl) var(--u)); }
-.edg.eb1::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 34px; background: linear-gradient(180deg, var(--side) calc(var(--u) + var(--bd)), var(--side2) 0); } /* 背の下は板だけ */
-.edg.eb2 { left: calc(50% + 17px); right: 0; clip-path: polygon(0 0, calc(100% - var(--t)) 0, calc(100% - var(--t)) var(--u), 100% 100%, 0 100%); }
-.bandb { position: absolute; right: calc(64px + var(--t)); top: 0; bottom: 0; width: 10px; background: linear-gradient(180deg, rgba(0, 0, 0, .3), rgba(0, 0, 0, .12)), var(--band, #B23A2B); } /* ゴムバンドは側面にも回りこむ */
-.cover.noband .bandb { display: none; }
-.cover .back { border-radius: var(--cr) 0 0 var(--cr); box-shadow: inset 1px -1px 0 rgba(255, 255, 255, .13); }
-.cover .front .fr { border-radius: 0 var(--cr) var(--cr) 0; box-shadow: inset -1px -1px 0 rgba(255, 255, 255, .13); }
+.cvdesk { position: absolute; inset: -18px; background: var(--desk); } /* まわりに見える机(開きはじめたら消す) */
+.edg { position: absolute; top: 0; bottom: 0; will-change: transform; clip-path: inset(-40px -40px -40px 0); }
+.edg::after { content: ''; position: absolute; inset: 0; border-radius: 0 var(--r) var(--r) 0; box-shadow: 0 0 0 40px var(--desk); z-index: -1; } /* 手帳の外は机のまま(開く途中で、下のページが外にのぞかないように) */
+.edg.el { left: 0; right: calc(50% - 17px); clip-path: inset(-40px 0 -40px -40px); }
+.edg.el::after { border-radius: var(--rl) 0 0 var(--rl); }
+.edg.er { left: calc(50% + 17px); right: 0; transform-origin: 0 50%; }
+.edg svg { position: absolute; top: 0; left: 0; clip-path: inset(0 calc(50% - 17px) 0 0); }
+.edg.er svg { left: auto; right: 0; clip-path: inset(0 0 0 calc(50% + 17px)); }
+.edg .bs { transition: opacity .1s; } /* 表の板の側面。右側は、表紙が持ちあがったら表紙のほうに見えるので消す */
+.cover.lift .er .bs, .cover.lift .bandb, .cover.lift .bandt { opacity: 0; }
+/* ゴムバンド: 平たい帯。色は1色のまま、両はしのうすい線と、表紙に落ちる細い影だけで厚みを見せる */
+.band, .bandb, .bandt { --gum: linear-gradient(90deg, rgba(0, 0, 0, .2) 0 .6px, rgba(255, 255, 255, .1) .6px 1.4px, transparent 1.4px calc(100% - .8px), rgba(0, 0, 0, .24) calc(100% - .8px)); }
+.band { background: var(--gum), var(--band, #B23A2B); box-shadow: 1px .5px 1.5px rgba(0, 0, 0, .38); }
+.bandb, .bandt { position: absolute; right: calc(64px + var(--t)); width: 11px; }
+.bandb { bottom: -1px; height: calc(var(--t) + 1px); border-radius: 0 0 1px 1px; background: linear-gradient(rgba(0, 0, 0, .16), rgba(0, 0, 0, .16)), var(--gum), var(--band, #B23A2B); box-shadow: 1px 0 1.5px rgba(0, 0, 0, .34); }
+.bandt { top: -1px; height: 2px; border-radius: 1px 1px 0 0; background: var(--gum), var(--band, #B23A2B); }
+.cover.noband .bandb, .cover.noband .bandt { display: none; }
+.cover .back { border-radius: var(--r) 0 0 var(--r); box-shadow: inset 1px -1px 0 rgba(255, 255, 255, .13); }
+.cover .front .fr { border-radius: 0 var(--r) var(--r) 0; box-shadow: inset -1px -1px 0 rgba(255, 255, 255, .13); }
+.cover .front .fr { transition: transform .12s; }
 .cover.lift .front .fr { transform: translateZ(var(--bd)); } /* 閉じている間は浮かせない(字がにじまないように) */
-.side { position: absolute; background: var(--side2); } /* 開くときに見える、表の板の側面 */
-.side.sr { right: 0; top: var(--cr); bottom: var(--cr); width: var(--bd); transform-origin: right center; transform: rotateY(90deg); }
-.side.sb { left: 0; right: var(--cr); bottom: 0; height: var(--bd); transform-origin: center bottom; transform: rotateX(-90deg); }
-.cvsh { opacity: 0; right: calc(0px - var(--t)); bottom: calc(0px - var(--t)); }
+.cover .front .ep { border-radius: var(--r) 0 0 var(--r); } /* 裏返した向きなので左の角 */
+.side { position: absolute; background: var(--side2) no-repeat; visibility: hidden; } /* 開くときに見える、表の板の側面 */
+.cover.lift .side { visibility: visible; }
+.side.sr { right: 0; top: var(--r); bottom: var(--r); width: var(--bd); transform-origin: right center; transform: rotateY(90deg); }
+.side.sb { left: 0; right: var(--r); bottom: 0; height: var(--bd); transform-origin: center bottom; transform: rotateX(-90deg); }
+.side.fc { width: var(--bd); transform-origin: right center; } /* 角の丸い所の側面(drawCorners) */
+.side.ra, .side.rb { top: 0; right: 0; bottom: 0; width: var(--r); backface-visibility: hidden; -webkit-backface-visibility: hidden; } /* 角の丸い所の側面: 表・裏のうしろに同じ形を板の厚みだけずらして置く */
+.side.ra { border-radius: 0 var(--r) var(--r) 0; }
+.side.rb { border-radius: var(--r) 0 0 var(--r); transform: translateZ(var(--bd)) rotateY(180deg); }
+.cvsh { opacity: 0; }
 @media (orientation: portrait) and (max-width: 999px) {
-  .cover { --tl: 0px; }
-  .edg.el, .edg.eb1 { display: none; }
-  .edg.eb2 { left: 0; }
-  .bandb { right: calc(48px + var(--t)); }
-  .cover .spine { margin-bottom: calc(0px - var(--t)); } /* 背は下の側面までつながる */
+  .cover { inset: 18px; --tl: 0px; --r: 41px; --rl: 8px; }
+  .edg.el { display: none; }
+  .edg.er { left: 0; clip-path: inset(-40px); } .edg.er svg { clip-path: none; } .edg.er::after { border-radius: var(--rl) var(--r) var(--r) var(--rl); }
+  .bandb, .bandt { right: calc(48px + var(--t)); }
+  .cover .spine { margin-bottom: calc(0px - var(--t)); border-radius: var(--rl) 0 0 var(--rl); } /* 背は下の側面までつながる */
 }

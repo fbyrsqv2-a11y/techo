@@ -218,15 +218,17 @@ T.lasso = (function () {
     sel.b = [b[0] - 6, b[1] - 6, b[2] + 6, b[3] + 6];
     place();
   }
+  // 帯を出してよい右はしと下はし(時計の帯・下の道具の列にかからないように)
+  const edges = () => [document.querySelector('.vp').getBoundingClientRect().right - 6, document.getElementById('dock').getBoundingClientRect().top - 6];
   function place() {
     const [x0, y0, x1, y1] = sel.b;
     Object.assign(box.style, { display: '', left: x0 + 'px', top: y0 + 'px', width: (x1 - x0) + 'px', height: (y1 - y0) + 'px' });
     bar.style.display = '';
     const bw = bar.offsetWidth, bh = bar.offsetHeight;
-    const dk = document.querySelector('.dock'), lim = dk ? dk.getBoundingClientRect().left - 6 : innerWidth - 60; // 道具の列にかからないように
+    const [lim, low] = edges();
     let bx = Math.max(6, Math.min(lim - bw, x0)), by = y0 - bh - 10;
     if (by < 50) by = y1 + 10; // 上に入らなければ下に
-    if (by + bh > innerHeight - 6) by = Math.max(50, y0 + 10);
+    if (by + bh > low) by = Math.max(50, y0 + 10);
     Object.assign(bar.style, { left: bx + 'px', top: by + 'px' });
   }
   function clear() {
@@ -388,7 +390,7 @@ T.lasso = (function () {
     bar.innerHTML = btn('paste', '貼り付け');
     bar.classList.remove('colors');
     bar.style.display = '';
-    const dk = document.querySelector('.dock'), lim = dk ? dk.getBoundingClientRect().left - 6 : innerWidth - 60;
+    const [lim] = edges();
     Object.assign(bar.style, { left: Math.max(6, Math.min(lim - bar.offsetWidth, x - bar.offsetWidth / 2)) + 'px', top: Math.max(50, y - bar.offsetHeight - 14) + 'px' });
     bar.onpointerup = e => {
       if (!e.target.closest('[data-ls=paste]')) return;
