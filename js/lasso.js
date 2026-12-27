@@ -219,7 +219,7 @@ T.lasso = (function () {
     place();
   }
   // 帯を出してよい右はしと下はし(時計の帯・下の道具の列にかからないように)
-  const edges = () => [document.querySelector('.vp').getBoundingClientRect().right - 6, document.getElementById('dock').getBoundingClientRect().top - 6];
+  const edges = () => [document.querySelector('.vp').getBoundingClientRect().right - T.app.safeR() - 6, document.getElementById('dock').getBoundingClientRect().top - 6];
   function place() {
     const [x0, y0, x1, y1] = sel.b;
     Object.assign(box.style, { display: '', left: x0 + 'px', top: y0 + 'px', width: (x1 - x0) + 'px', height: (y1 - y0) + 'px' });
@@ -493,7 +493,7 @@ T.lasso = (function () {
     for (const k of keys) {
       const b = bbox(group(k.id, R), R);
       if (!b) { k.el.style.display = 'none'; continue; }
-      const x = Math.min(innerWidth - 60, Math.max(6, b[2] + 4)), y = Math.max(50, b[1] - 46); // 押す所(まわり8px)が、ものに重ならない位置
+      const x = Math.min(innerWidth - T.app.safeR() - 44, Math.max(6, b[2] + 4)), y = Math.max(50, b[1] - 46); // 押す所(まわり8px)が、ものに重ならない位置
       Object.assign(k.el.style, { display: '', left: x + 'px', top: y + 'px' });
     }
   }

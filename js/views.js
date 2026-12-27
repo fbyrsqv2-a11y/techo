@@ -171,7 +171,7 @@
         if (i < 0) { i = cols.length; cols.push(0); }
         cols[i] = x.en; x.col = i;
       }
-      group.forEach(x => { x.cols = cols.length; out.push(x); });
+      group.forEach(x => { x.cols = cols.length; x.g0 = group[0].s; out.push(x); });
       group = [];
     };
     for (const x of ev) {
@@ -194,13 +194,13 @@
       const P = y => (y / 324 * 100).toFixed(3) + '%';
       let g = '';
       for (let h = 0; h <= 24; h++) { const y = 6 + h * 13; g += `<div class="hr" style="top:${P(y)}"></div><span class="hl mono" style="top:${P(y)}">${pad(h)}</span>`; }
-      const blocks = layoutEvents(timed).map(({ e, s, en, col, cols }) => {
+      const blocks = layoutEvents(timed).map(({ e, s, en, col, cols, g0 }) => {
         let top = Y(Math.max(s, 0)), bot = Y(Math.min(en, 1440));
         if (bot - top < 13) { if (top > 305) top = 305; bot = top + 13; }
         const hgt = bot - top, two = hgt >= 32;
         const time = two && e.endTime ? `${e.start} — ${e.endTime}` : e.start;
-        const pos = `top:${P(top)};height:${P(hgt)};left:calc(10.8% + 89.2% * ${col} / ${cols});width:calc(89.2% / ${cols} - ${cols > 1 ? 3 : 0}px)`;
-        return `<div class="eb${two ? '' : ' one'}" data-act="ev" data-id="${esc(e.id)}" style="${pos}"><span class="mono">${mark(e)} ${time}</span><span class="jp t">${esc(e.title)}</span>${!two && e.note && cols === 1 ? `<span class="jp jpr nt">${esc(e.note)}</span>` : ''}</div>`;
+        const pos = `top:${P(top)};height:${P(hgt)};left:calc(10.8% + (89.2% - var(--c0)) * ${col} / ${cols});width:calc((89.2% - var(--c0)) / ${cols} - ${cols > 1 ? 3 : 0}px)`;
+        return `<div class="eb${two ? '' : ' one'}${g0 < 10 ? ' e0' : ''}" data-act="ev" data-id="${esc(e.id)}" style="${pos}"><span class="mono">${mark(e)} ${time}</span><span class="jp t">${esc(e.title)}</span>${!two && e.note && cols === 1 ? `<span class="jp jpr nt">${esc(e.note)}</span>` : ''}</div>`;
       }).join('');
       const items = T.data.itemsOn(d).map(itemLine).join('');
       return `<div class="hd"><h1 class="mono big${red ? ' red' : ''}">${D.getDate()}</h1><div class="mono sub">${T.DOW[D.getDay()]}<br>${T.MON[D.getMonth()]} ${D.getFullYear()}</div>${arrows('日', '<button class="btn sm" data-act="today"><span class="jp jpc">今日</span></button>')}</div>` +
@@ -261,7 +261,7 @@
           `<div class="ywd mono">${wd}</div><div class="ydays">${cells}</div></div>`;
       }
       return `<div class="pgink" data-ink="yl:${y}"></div>` +
-        `<div class="hd"><h1 class="mono big">${y}</h1><div class="mono sub">YEAR<br>JAN — DEC</div>${arrows('年')}</div>` +
+        `<div class="hd${T.ink.oldYear(y) ? '' : ' yhd'}"><h1 class="mono big">${y}</h1><div class="mono sub">YEAR<br>JAN — DEC</div>${arrows('年')}</div>` +
         `<div class="yg${T.ink.oldYear(y) ? ' was' : ''}">${g}</div>`;
     },
     right(c) {

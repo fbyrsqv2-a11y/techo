@@ -706,8 +706,11 @@ T.ink = (function () {
      ・閉じた画面: 開いた画面の広くなった所に書いた字が紙の外へ出るときだけ、入るように縮める
      ・年: 前に字を書いた年は、カレンダーの幅も前のまま(old18 にその年を覚える) */
   const WAS = 367, PGW = 423, MEMOW = 98.9, YEARS = 'old18';
-  const base = (kind, el, mode) => mode !== 'spread' || kind === 'mr' ? W0 : W0 * el.offsetWidth / (kind === 'tl' || kind === 'yl' ? PGW : kind === 'mm' ? MEMOW : WAS);
-  const oldYear = y => T.state.mode === 'spread' && (T.store.peek(YEARS) || []).includes(String(y));
+  /* v0.9.20 で時計の列の下まで広げた。字の大きさは前と同じ(閉じた画面は、前の幅 = 時計の列を除いた幅)。月の行は列に合わせて広がる分、下が次の週に出る字を上へ寄せる
+     (old20: このとき字のあった年と、月の行の字の上下。CURH: 前の版の月の行の高さの合計。幅 408 のとき) */
+  const NOW = 'old20', CURH = { spread: 246, single: 564 };
+  const base = (kind, el, mode) => kind === 'mr' ? W0 : mode !== 'spread' ? (kind === 'tl' || kind === 'yl' ? W0 : W0 * el.offsetWidth / Math.max(1, el.offsetWidth - T.app.safeR())) : W0 * el.offsetWidth / (kind === 'tl' || kind === 'yl' ? PGW : kind === 'mm' ? MEMOW : WAS);
+  const oldYear = y => (T.state.mode === 'spread' ? T.store.peek(YEARS) || [] : (T.store.peek(NOW) || {}).years || []).includes(String(y));
   const OLD = 'old17', OLDH = { spread: { wr: 89, mr: 315, dg: 458 }, single: { wr: 103, mr: 767, dg: 528 } }; // 前の版の高さ(幅 408 のとき)。mr は月の全部の行
   const boxes = (ink, img) => (ink || []).filter(st => st.p && st.p.length).map(bbox).concat((img || []).map(q => [q.x, q.y, q.x + q.w, q.y + q.h]));
   // はじめて動かしたとき1回だけ: いま字や写真のある行・時間割の、上と下を覚える
@@ -717,31 +720,37 @@ T.ink = (function () {
       for (const t of ['ink:yl:', 'img:yl:']) for (const [key, v] of await T.store.scan(t)) if (v && v.length) ys.add(key.slice(7));
       T.store.set(YEARS, [...ys]);
     }
-    if (await T.store.get(OLD, null)) return;
+    const now = !(await T.store.get(NOW, null)), was = await T.store.get(OLD, null);
+    if (!now && was) return;
     const out = {};
     for (const k of ['wr:', 'mr:', 'dg:']) for (const t of ['ink:', 'img:']) for (const [key, v] of await T.store.scan(t + k)) {
       const b = t === 'ink:' ? boxes(v) : boxes(null, v), id = key.slice(4), o = out[id];
       if (b.length) out[id] = [Math.min(...b.map(q => q[1]), o ? o[0] : Infinity), Math.max(...b.map(q => q[3]), o ? o[1] : -Infinity)].map(Math.round);
     }
-    T.store.set(OLD, out);
+    if (!was) T.store.set(OLD, out);
+    if (!now) return;
+    const ys = new Set(), mr = {};
+    for (const t of ['ink:yl:', 'img:yl:']) for (const [key, v] of await T.store.scan(t)) if (v && v.length) ys.add(key.slice(7));
+    for (const k in out) if (k.startsWith('mr:')) mr[k] = out[k];
+    T.store.set(NOW, { years: [...ys], mr });
   }
   const kept = new Map(); // いちど縮めた場所は、手帳を開いている間はそのまま(消すたびに大きさが変わらないように)
   function fit(...pages) {
-    const mode = T.state.mode, old = T.store.peek(OLD) || {}, was = OLDH[mode];
+    const mode = T.state.mode, old = T.store.peek(OLD) || {}, now = (T.store.peek(NOW) || {}).mr || {}, was = OLDH[mode];
     for (const pg of pages) {
       const P = pg.getBoundingClientRect(), n = pg.querySelectorAll('.mg > .mr').length;
       if (P.width) for (const el of pg.querySelectorAll('.pb [data-ink]')) {
-        const key = el.dataset.ink, kind = key.slice(0, 2), b = el.getBoundingClientRect(), o = old[key], w = base(kind, el, mode), s = b.width / w;
+        const key = el.dataset.ink, kind = key.slice(0, 2), b = el.getBoundingClientRect(), o = (kind === 'mr' && now[key]) || old[key], w = base(kind, el, mode), s = b.width / w;
         let w0 = w;
         if (!s) continue;
         if (was[kind]) {
-          const h = b.height / s, h0 = kind === 'mr' ? was.mr / n : was[kind];
+          const h = b.height / s, h0 = kind === 'mr' ? (old[key] ? was.mr : CURH[mode]) / n : was[kind];
           if (o && kind === 'dg') w0 = w * Math.max(1, Math.min(1.35, h0 / h));
           else if (o) { const d = Math.min(Math.min(o[1], h0) - h, o[0]); if (d > 0.5) el.dataset.dy = (-d * el.offsetWidth / w).toFixed(1); }
         }
         const all = was[kind] && mode === 'spread' ? [] : boxes(T.store.peek('ink:' + key), T.store.peek('img:' + key)), id = mode + key, H = (P.bottom - b.top) / s;
         if (all.length) {
-          const free = el.dataset.free !== undefined, W = (P.right - b.left - (mode === 'spread' ? T.app.safeR() * P.width / pg.offsetWidth : 0)) / s; // 紙の右はし(開いた画面は時計の列の手前)まで
+          const free = el.dataset.free !== undefined, W = (P.right - b.left) / s; // 紙の右はし(開いた画面は時計の列の下も紙。そこに書いた字も見えるので、縮めない)まで
           const over = (a, z, lim) => z > lim + 3 && ((a + z) / 2 > lim - 4 || z - a < 60) ? z / (lim - 4) : 1; // 長い線が少し出ているだけなら、そのまま
           let f = kept.get(id) || 1;
           for (const q of all) {

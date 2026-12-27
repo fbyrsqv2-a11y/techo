@@ -354,12 +354,14 @@
     else if (q('.tdl')) { A = top(q('.tdl')); g = near(B - A); } // ToDo: 見出しと1行が2目
     else if (q('.yg')) { A = top(q('.yg')); g = (bot(q('.yg')) - A) / 32; } // 年: 4段 × 8目
     gx = gx || g;
+    const yh = S.mode === 'single' && q('.yhd') ? parseFloat(getComputedStyle(q('.yhd')).marginTop) || 0 : 0, gR = g + yh / 32, AR = A - yh; // 閉じた画面の年は左だけ見出しが下がる。右のメモは下がる前の目で数える(前に書いた字の場所が変わらない)
     for (const pg of [pgL, pgR]) {
+      const G = pg === pgR ? gR : g, GX = yh ? G : gx, A0 = pg === pgR ? AR : A;
       const padL = ml || parseFloat(getComputedStyle(pg.querySelector('.pb')).paddingLeft) || 0;
-      pg.style.setProperty('--g', g.toFixed(3) + 'px');
-      pg.style.setProperty('--gx', gx.toFixed(3) + 'px');
-      pg.style.setProperty('--dx', mod(padL + xo - gx / 2, gx).toFixed(3) + 'px');
-      pg.style.setProperty('--dy', mod(A + 0.5 - g / 2, g).toFixed(3) + 'px');
+      pg.style.setProperty('--g', G.toFixed(3) + 'px');
+      pg.style.setProperty('--gx', GX.toFixed(3) + 'px');
+      pg.style.setProperty('--dx', mod(padL + xo - GX / 2, GX).toFixed(3) + 'px');
+      pg.style.setProperty('--dy', mod(A0 + 0.5 - G / 2, G).toFixed(3) + 'px');
     }
     // 週の見出しの小さい字の頭を、数字のすぐ右のドットの列に
     const ym = q('.sub.wym');
@@ -371,7 +373,7 @@
     // 右のページ(メモ)の見出しの線も目の上に
     const nh = pgR.offsetHeight && pgR.querySelector('.pb > .nh');
     if (nh) {
-      const y = bot(nh, pgR) - 0.5, d = A + Math.round((y - A) / g) * g - y;
+      const y = bot(nh, pgR) - 0.5, d = AR + Math.round((y - AR) / gR) * gR - y;
       if (Math.abs(d) > 0.2) { nh.style.height = (nh.offsetHeight + d).toFixed(2) + 'px'; nh.setAttribute('data-gh', ''); }
     }
     // やることの行は2目。字が2行になった行は4目に
@@ -517,7 +519,7 @@
   // 窓は道具箱の上に、左はしをそろえて出す。矢印は押したボタンの真上
   function place() {
     const { el, btn } = pop;
-    el.style.maxWidth = vp.getBoundingClientRect().right - dock.getBoundingClientRect().left - 12 + 'px'; // 閉じた画面でも右がはみ出さない
+    el.style.maxWidth = vp.getBoundingClientRect().right - safeR() - dock.getBoundingClientRect().left - 12 + 'px'; // 閉じた画面でも右がはみ出さない
     el.style.setProperty('--ax', btn.offsetLeft + btn.offsetWidth / 2 - 6 + 'px');
   }
   function openPop(btn, kind) {
@@ -647,7 +649,7 @@
     if (!typing && (window.scrollX || window.scrollY || (window.visualViewport && visualViewport.offsetTop > 0 && visualViewport.scale <= 1.01))) window.scrollTo(0, 0);
   }
 
-  // 時計の列(右)の幅。ここは押せないので、押すものを置かない
+  // 時計の列(右)の幅。上のほうに時計と電波の印が出るので、ボタンは置かない(書く場所と日付は、印の下まで使う)
   const safeR = () => (edgeProbe && parseFloat(getComputedStyle(edgeProbe).paddingRight)) || 0;
 
   function setTool(t) {
@@ -1128,7 +1130,7 @@
           sw.go = true;
           sw.dir = dx < 0 ? 1 : -1;
           try { vp.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ }
-          sw.w = pgL.offsetWidth * (full() && S.mode === 'spread' ? 0.5 : 1) * 1.25; // 角が指より少し先を行く(指がページ幅の 4 割弱でめくれる)
+          sw.w = (S.mode === 'single' ? pgL.offsetWidth - safeR() : pgL.offsetWidth * (full() ? 0.5 : 1)) * 1.25; // 閉じた画面は、時計の列を除いた幅で決める(指を動かす長さが前と同じ)。 // 角が指より少し先を行く(指がページ幅の 4 割弱でめくれる)
           sw.turn = turnBegin(sw.dir, sw.y);
         } else if (Math.abs(dy) > 14) { sw = null; return; } else return;
       }

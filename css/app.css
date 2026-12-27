@@ -37,7 +37,7 @@ p { margin: 0; }
 /* ---------- 画面の骨組み ---------- */
 #app {
   position: absolute; inset: 0; display: flex; flex-direction: column;
-  padding: var(--sat) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  padding: var(--sat) 0 0 env(safe-area-inset-left);
 }
 /* 道具箱と月の数字: 画面の下に横1列(2026-12-27)。--bb: 下のすき間(ホームのバーの分) / --bh: 列の高さ / --bar: ページの下にあける分 */
 :root { --bb: max(34px, env(safe-area-inset-bottom)); --bh: 34px; --bar: calc(var(--bb) + var(--bh) + 4px); }
@@ -88,14 +88,24 @@ canvas.sk.un { z-index: 0; }
 canvas.sk.ov { z-index: 2; }
 
 /* 開いた画面 = 見開き(上に見出しのつめ、右に月のつめの場所をあける) */
-/* 開いた画面: 左右のページ(紙とドット)は画面のちょうど半分ずつ。折り目 = iPhone の真ん中。中身は幅いっぱいに使い、時計の列(押せない)だけよける。--ml・--mr: 画面のはしから中身まで / --in: 折り目から中身まで */
-:root { --ml: max(24px, calc(env(safe-area-inset-left) + 6px)); --mr: max(24px, calc(env(safe-area-inset-right) + 6px)); --in: 20px; }
+/* 開いた画面: 左右のページ(紙とドット)は画面のちょうど半分ずつ。折り目 = iPhone の真ん中。中身は幅いっぱいに使う。--ml: 左のはしから中身まで / --in: 折り目から中身まで */
+/* 右の時計の列(84px): 時計と電波の印は上から 85〜152px だけ。その下は、閉じた画面も開いた画面も使う(2026-12-27)。
+   --mx: 右のはしから中身まで / --mr: 時計の列の手前まで(ボタン・見出しの線) / --cut: 時計の横にかかる線を、手前で止める長さ / --clk: 右上に日付が来るページ(月・年)の見出しを下げる長さ */
+:root { --ml: max(24px, calc(env(safe-area-inset-left) + 6px)); --mr: max(24px, calc(env(safe-area-inset-right) + 6px)); --in: 20px; --mx: 24px; }
+.spread { --cut: calc(var(--mr) - var(--mx)); --clk: min(19px, env(safe-area-inset-right)); }
+.single { --cut: max(0px, calc(env(safe-area-inset-right) - 12px)); --clk: min(38px, env(safe-area-inset-right)); }
 #app.spread { padding-left: 0; padding-right: 0; }
 .spread .track { padding: 46px 0 var(--bar); }
 .spread .pg { flex: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
 .spread .fold { display: block; width: 3px; flex-shrink: 0; background: var(--fold); }
 .spread .L .pb { padding: 8px var(--in) 6px var(--ml); }
-.spread .R .pb { padding: 8px var(--mr) 6px var(--in); }
+.spread .R .pb { padding: 8px var(--mx) 6px var(--in); }
+.spread .R .nh, .single .nh, .single .hd, .full .hd, .single .ad, .single .tg > .hr:first-child, .single .row:first-child .items { margin-right: var(--cut); }
+.full .hd { margin-top: var(--clk); } .single .hd.yhd { margin-top: min(44px, env(safe-area-inset-right)); }
+.single .row:first-child { border-top-color: transparent; } .single .row:first-child::before { content: ''; position: absolute; left: 0; right: var(--cut); top: calc(0px - var(--lw)); height: var(--lw); background: var(--ink); }
+.single .tdl { clip-path: polygon(0 0, calc(100% - var(--cut)) 0, calc(100% - var(--cut)) 40px, 100% 40px, 100% 100%, 0 100%); } /* 中で送っても、時計の印に重ならない */
+.single .arrs, .single .nh .npg { margin-right: -6px; }
+.eb { --c0: 0px; } .single .eb.e0 { --c0: var(--cut); } /* 夜0時からの予定は、時計の印の手前まで */
 
 /* 閉じた画面 = 1ページ + 下のタブ */
 #app.single { background: var(--paper); }
@@ -196,9 +206,9 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 /* 見開きの月: 2ページ分の1枚。マスが広いので、予定は時刻つきで字を大きく */
 .full .pg.R, .full .fold { display: none; }
 .spread.full .pg.L::after { content: ''; position: absolute; z-index: 3; left: calc(50% - 1.5px); top: 0; bottom: 0; width: 3px; background: var(--fold); pointer-events: none; } /* 見開きの真ん中の折り目(ここを軸にめくれる) */
-.spread.full .L .pb { padding: 8px var(--mr) 6px var(--ml); }
+.spread.full .L .pb { padding: 8px var(--mx) 6px var(--ml); }
 /* 月: 左のページに 日〜水、右のページに 木〜土 と メモ。水曜と木曜の境 = 折り目。月〜土は同じ幅(--cd)で、日曜だけ左の余白(--sg)の分も使って画面のはし近くまで広げる。--mm: メモの列の幅(64px より細くしない) */
-.spread.full .pb { --cd: min((50vw - var(--mr) - 64px) / 3, (50vw - var(--ml)) / 4); --mm: calc(50vw - var(--mr) - var(--cd) * 3); --sg: calc(50vw - var(--ml) - var(--cd) * 4); }
+.spread.full .pb { --cd: min((50vw - var(--mx) - 64px) / 3, (50vw - var(--ml)) / 4); --mm: calc(50vw - var(--mx) - var(--cd) * 3); --sg: calc(50vw - var(--ml) - var(--cd) * 4); }
 .spread.full .wd { grid-template-columns: calc(var(--sg) + var(--cd)) repeat(6, var(--cd)) var(--mm); } .spread.full .arrs { margin-right: -6px; } /* 押せる所が時計の列にかからないように */
 .spread.full .mg { position: relative; padding: 0 var(--mm) 0 var(--sg); } /* 右は通しのメモ欄 */ .spread.full .mr { position: relative; } .spread.full .mc:first-child { margin-left: calc(-1 * var(--sg)); } .spread.full .mr::before { content: ''; position: absolute; left: calc(-1 * var(--sg)); width: var(--sg); top: calc(-1 * var(--lw)); height: var(--lw); background: var(--ink); }
 .spread.full .mc:nth-child(4) { padding-right: 3px; }
@@ -279,7 +289,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 /* いちばん上の段の右: ページ送り・＋ページ・Google・＋予定。上の端から 20px は iPhone が使うので、つめと同じ高さに */
 .tb { position: absolute; z-index: 4; top: 20px; height: 26px; display: flex; align-items: center; }
 .spread .tb { left: calc(50% + .5px + var(--in)); right: var(--mr); } /* 右のページの中身の幅 */
-.single .tb { right: 10px; }
+.single .tb { right: calc(env(safe-area-inset-right) + 6px); }
 .tb .sp { flex: 1; }
 .tb button { position: relative; height: 26px; } .single .tb .btn { height: 24px; } /* 下のペンの枠とすき間をあける */
 .tb button::after { content: ''; position: absolute; inset: 0 -3px -9px; } .single .tb button::after { bottom: -4px; } /* 押せる所は下に広めに */
@@ -317,7 +327,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 /* 月の数字: 道具の右。閉じた画面は横に送る(両はしは薄くして、続きがあることを見せる) */
 .idx { position: absolute; z-index: 4; bottom: var(--bb); height: var(--bh); display: flex; }
 .spread .idx { left: calc(var(--ml) + 264px); right: var(--mr); }
-.single .idx { left: 218px; right: 6px; padding: 0 12px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; -webkit-mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); }
+.single .idx { left: 218px; right: calc(env(safe-area-inset-right) + 6px); padding: 0 12px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; -webkit-mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); }
 .single .idx::-webkit-scrollbar { display: none; }
 .idx .y { flex: 0 0 auto; padding-right: 10px; font-size: 12px; line-height: var(--bh); color: var(--g2); }
 .idx .m {
@@ -601,7 +611,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .pb .pgink { position: absolute; inset: calc(0px - var(--up)) 0 var(--ft, 0px); pointer-events: none; } /* ページ全体に書ける枠(ToDo・年の左)。--up: 前の版より見出しを上げた分。枠も同じだけ上げて、前に書いた字と見出しの位置関係を保つ */
 .spread { --up: 44px; } .single { --up: 10px; }
 .spread .pgink { left: calc(var(--ml) - 26px); right: auto; width: 423px; } /* 前の版の紙と同じ幅・中身との同じ位置関係(前に書いた字が、見出しや行からずれないように) */
-.spread .yg.was { width: 367px; } /* 前の版で日付のそばに字を書いた年は、カレンダーの幅も前のまま */
+.single .pgink { right: env(safe-area-inset-right); } .single .yg.was { margin-right: env(safe-area-inset-right); } .spread .yg.was { width: 367px; } /* 前の版で日付のそばに字を書いた年は、カレンダーの幅も前のまま */
 @media (orientation: landscape) { :root { --sat: 0px; } } /* 横長の画面(開いた画面)では上の余白はない。ホームから戻ったとき iPhone が誤った値を返しても下にずれない */
 /* つめは画面の上端(iPhone が通知センターのために見張る約 20pt)から離す */
 .spread .ttabs, .single .ttabs { top: 20px; }
