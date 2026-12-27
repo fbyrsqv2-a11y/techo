@@ -327,7 +327,7 @@
 
   // 点の方眼と罫線をそろえる。左右のページは同じ間隔(--g)・同じ高さ。罫線は方眼の目に乗るように、行の高さを目の数で決める(CSS が --g を使う)
   function snapDots(pgL, pgR) {
-    for (const e of [pgL, pgR]) for (const v of ['--g', '--gx', '--dx', '--dy', '--dp']) e.style.removeProperty(v);
+    for (const e of [pgL, pgR]) for (const v of ['--g', '--gx']) e.style.removeProperty(v);
     for (const pg of [pgL, pgR]) for (const e of pg.querySelectorAll('.pb [data-gh]')) { e.style.height = ''; e.removeAttribute('data-gh'); }
     const r = pgL.getBoundingClientRect();
     if (!r.height) return;
@@ -335,8 +335,8 @@
     const top = (e, pg = pgL) => (e.getBoundingClientRect().top - pg.getBoundingClientRect().top) * k;
     const bot = (e, pg = pgL) => (e.getBoundingClientRect().bottom - pg.getBoundingClientRect().top) * k;
     const B = pgL.offsetHeight - (parseFloat(getComputedStyle(pbL).paddingBottom) || 0);
-    const near = h => h / Math.max(1, Math.round(h / 16)), mod = (a, b) => ((a % b) + b) % b;
-    let A = parseFloat(getComputedStyle(pbL).paddingTop) || 0, g = 16, gx = 0, xo = 0, ml = 0;
+    const near = h => h / Math.max(1, Math.round(h / 16));
+    let A = parseFloat(getComputedStyle(pbL).paddingTop) || 0, g = 16, gx = 0;
     if (q('.mg > .mr')) { // 月: 横の線は行、縦の線は列。点の縦横の間隔がなるべく同じになる目の数を選ぶ
       const mg = q('.mg'), mr = q('.mg > .mr'), n = mg.querySelectorAll(':scope > .mr').length;
       A = top(mr);
@@ -348,27 +348,25 @@
         const cost = Math.abs(px / py - 1) + Math.abs(Math.sqrt(px * py) - 16) / 64;
         if (cost < best) { best = cost; g = py; gx = px; }
       }
-      xo = 0.5; ml = (mr.getBoundingClientRect().left - r.left) * k; // 縦の線は行の左はし(日曜の列の始まり)から数える
     } else if (q('.wk')) { A = top(q('.wk')); const h = (bot(q('.wk')) - A) / 7; g = near(h); q('.wk').style.setProperty('--n', Math.round(h / g)); } // 週: 7行
     else if (q('.tg')) { A = top(q('.ad')); g = (B - A - 62) / 30; } // 日: 終日 2目 + 1目 + 0〜24時 24目 + 1目 + TODAY 2目 + やること3行
     else if (q('.tdl')) { A = top(q('.tdl')); g = near(B - A); } // ToDo: 見出しと1行が2目
     else if (q('.yg')) { A = top(q('.yg')); g = (bot(q('.yg')) - A) / 32; } // 年: 4段 × 8目
-    gx = gx || g;
     const yh = S.mode === 'single' && q('.yhd') ? parseFloat(getComputedStyle(q('.yhd')).marginTop) || 0 : 0, gR = g + yh / 32, AR = A - yh; // 閉じた画面の年は左だけ見出しが下がる。右のメモは下がる前の目で数える(前に書いた字の場所が変わらない)
+    let gxL = 0;
     for (const pg of [pgL, pgR]) {
-      const G = pg === pgR ? gR : g, GX = yh ? G : gx, A0 = pg === pgR ? AR : A;
-      const padL = ml || parseFloat(getComputedStyle(pg.querySelector('.pb')).paddingLeft) || 0;
+      const G = pg === pgR ? gR : g, el = pg.querySelector('.wk, .tg, .tdl, .yg, .notes'), w = el && el.offsetWidth; // 横の間隔は、中身の左右のはしがどちらも点に乗る数で割る
+      const GX = gx || (w ? w / Math.round(w / G) : G);
       pg.style.setProperty('--g', G.toFixed(3) + 'px');
       pg.style.setProperty('--gx', GX.toFixed(3) + 'px');
-      pg.style.setProperty('--dx', mod(padL + xo - GX / 2, GX).toFixed(3) + 'px');
-      pg.style.setProperty('--dy', mod(A0 + 0.5 - G / 2, G).toFixed(3) + 'px');
+      if (pg === pgL) gxL = GX;
     }
     // 週の見出しの小さい字の頭を、数字のすぐ右のドットの列に
     const ym = q('.sub.wym');
     if (ym) {
       ym.style.marginLeft = '';
       const x = e => (e.getBoundingClientRect().left - r.left) * k, L = x(q('.wk')), b = q('.wkh .big').getBoundingClientRect();
-      ym.style.marginLeft = (L + Math.ceil(((b.right - r.left) * k + 8 - L) / gx) * gx - x(ym)).toFixed(2) + 'px';
+      ym.style.marginLeft = (L + Math.ceil(((b.right - r.left) * k + 8 - L) / gxL) * gxL - x(ym)).toFixed(2) + 'px';
     }
     // 右のページ(メモ)の見出しの線も目の上に
     const nh = pgR.offsetHeight && pgR.querySelector('.pb > .nh');
@@ -381,6 +379,50 @@
       const h = ti.offsetHeight, n = Math.max(2, Math.ceil(h / g - 0.05));
       if (Math.abs(n * g - h) > 0.2) { ti.style.height = (n * g).toFixed(2) + 'px'; ti.setAttribute('data-gh', ''); }
     }
+    const both = S.mode === 'spread' && [pgL, pgR]; // 開いた画面では、左右のドットを同じ高さに
+    drawDots(pgL, g, A, both || [pgL]);
+    drawDots(pgR, gR, AR, both || [pgR]);
+  }
+
+  /* 点の方眼を描く。前は小さな絵を並べていたが、Safari が1目の間隔を画面の画素に丸めるので、右と下へ行くほど線からずれた(2026-12-27 実機の写真で確認)。
+     点の行は、線の実際の位置に乗せる。線と線の間は等分。横の線の場所: [要素, 上の線なら 0・下の線なら 1] */
+  const LINES = [['.wk > .row', 0], ['.wk', 1], ['.mg > .mr', 0], ['.mg', 1], ['.ad', 0], ['.ad', 1], ['.tg > .hr', 0], ['.tdh', 1], ['.sh', 1], ['.ti', 1], ['.yg', 0], ['.yg', 1], ['.ymh', 1], ['.nh', 1]];
+  function drawDots(pg, g, A, from) {
+    const r = pg.getBoundingClientRect(), W = pg.offsetWidth, H = pg.offsetHeight;
+    if (!r.width || !r.height) return;
+    const k = H / r.height, px = window.devicePixelRatio || 1, snap = v => Math.round(v * px) / px; // 線は画面の画素に合わせて描かれる
+    const pb = pg.querySelector('.pb'), gx = parseFloat(pg.style.getPropertyValue('--gx')), mr = pb.querySelector('.mg > .mr'), one = pb.querySelector('.row, .mr, .ad, .sh, .yg, .nh'), c1 = one && getComputedStyle(one), lw = c1 ? parseFloat(c1.borderTopWidth) || parseFloat(c1.borderBottomWidth) || 0 : 0;
+    const x0 = mr ? snap((mr.getBoundingClientRect().left - r.left) * k) + lw / 2 : parseFloat(getComputedStyle(pb).paddingLeft) || 0;
+    const at = new Map(), A0 = A + lw / 2;
+    for (const p of from) for (const [q, low] of LINES) for (const e of p.querySelectorAll('.pb ' + q)) {
+      const b = e.getBoundingClientRect(), box = e.closest('.tdl');
+      if (!b.width) continue;
+      const y = snap(((low ? b.bottom : b.top) - r.top) * k + (box ? box.scrollTop : 0)) + (low ? -lw : lw) / 2, n = Math.round((y - A0) / g);
+      if (!at.has(n) && Math.abs(y - A0 - n * g) < g * 0.3) at.set(n, y);
+    }
+    const ks = [...at.keys()].sort((a, b) => a - b), Y = n => {
+      if (at.has(n)) return at.get(n);
+      const a = ks.filter(i => i < n).pop(), b = ks.find(i => i > n);
+      if (a === undefined || b === undefined) { const i = a === undefined ? b : a; return i === undefined ? A0 + n * g : at.get(i) + (n - i) * g; }
+      return at.get(a) + (at.get(b) - at.get(a)) * (n - a) / (b - a);
+    };
+    let d = '';
+    for (let n = Math.ceil(-A0 / g) - 1; ; n++) {
+      const y = snap(Y(n) - lw / 2) + lw / 2;
+      if (y > H) break;
+      if (y >= 0) d += `M${(x0 - Math.ceil(x0 / gx) * gx).toFixed(3)} ${y.toFixed(3)}H${W + 2}`;
+    }
+    let s = pg.querySelector(':scope > .dg');
+    if (!s) {
+      s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      s.setAttribute('class', 'dg');
+      s.setAttribute('aria-hidden', 'true');
+      s.append(document.createElementNS('http://www.w3.org/2000/svg', 'path'));
+      pg.prepend(s);
+    }
+    const p = s.firstChild;
+    if (p.getAttribute('d') !== d) p.setAttribute('d', d);
+    p.setAttribute('stroke-dasharray', `0.01 ${(gx - 0.01).toFixed(4)}`);
   }
 
   // 行やマスに入りきらない分は隠して「+n」を出す

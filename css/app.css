@@ -54,8 +54,7 @@ body:has(.scrim) .dock { z-index: 19; } /* 入力のカードが出ている間�
 .track { position: absolute; inset: 0; display: flex; }
 .pg {
   position: relative; min-width: 0; overflow: hidden; touch-action: none;
-  background-color: var(--paper); background-image: var(--dots), var(--grain);
-  background-size: 16px 16px, 180px 180px; background-position: 8px 8px, 0 0;
+  background: var(--grain) 0 0 / 180px 180px var(--paper);
 }
 .pb { position: absolute; inset: 0; display: flex; flex-direction: column; }
 canvas.ink { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; mix-blend-mode: multiply; } /* マーカーが字の下に透けて見えるように */
@@ -584,8 +583,9 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .eb.one .mono, .eb.one .t, .eb.one .nt { font-size: 12.5px; line-height: 1.05; } /* 1時間の予定の枠(約13px)に字が収まるように */
 .eb.one { min-height: 16px; }
 .adb .jp { display: block; width: 113.6%; overflow: hidden; text-overflow: ellipsis; }
-/* 点の方眼はカレンダーの横線にそろえる(間隔と位置は app.js の snapDots が決める) */
-.pg { background-size: var(--gx, 16px) var(--g, 16px), 180px 180px; background-position: var(--dx, 8px) var(--dy, 8px), 0 0; }
+/* 点の方眼。線の実際の位置に合わせて app.js の drawDots が描く(小さな絵を並べると、Safari が間隔を画素に丸めて線からずれる) */
+.dg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.dg path { fill: none; stroke: var(--dot); stroke-width: 1.3px; stroke-linecap: round; }
 
 /* ===== デザイン D9 計器の刻印(2026-12-21): 明るい灰の筐体・オレンジと黄色の点・小さな刻印の字 ===== */
 :root {
@@ -637,9 +637,9 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .lskey::before { content: ''; position: absolute; inset: -8px; } /* 押せる所は広めに */
 #app.single ~ .lsbar:not(.colors) button { padding: 0 7px; gap: 4px; }
 /* ===== 罫線を点の目に乗せる(2026-12-22): --g は 1目の間隔(app.js の snapDots が決める。左右のページで同じ) ===== */
-.pb .ad { height: calc(var(--g, 16px) * 2); } /* 日: 終日 2目 → 1目あけて 0〜24時 24目 → TODAY 2目 */
+.pb .ad, .pb .tdh { height: calc(var(--g, 16px) * 2 + var(--lw)); margin-bottom: calc(0px - var(--lw)); } /* 下の線を目の上に */ /* 日: 終日 2目 → 1目あけて 0〜24時 24目 → TODAY 2目 */
 .pb .tg { flex: 0 0 calc(var(--g, 16px) * 324 / 13); margin: calc(var(--g, 16px) * 7 / 13) 0; } /* 上下に1目ずつ */
-.pb .tdh { height: calc(var(--g, 16px) * 2); margin-top: 0; }
+.pb .tdh { margin-top: 0; }
 .tdh + .tl { padding: 0; gap: 0; }
 .sh { height: calc(var(--g, 16px) * 2); } /* ToDo: 見出しと1行が2目 */
 .sh ~ .sh { margin-top: var(--g, 16px); }
@@ -653,9 +653,9 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .single .tt.on::before { left: 0; width: 4.5px; height: 4.5px; margin-top: -2.2px; } .single .ttabs { left: 11px; gap: 0; } .single .npa { padding: 0 4px; }
 /* 週の行: --n = 行の高さ(目の数)。字の下の線を、曜日は1目め・日付は3目めに乗せる。予定は1目め・真ん中・下から1目めの3行 */
 .row { padding: 0; gap: 0; --lh: calc(var(--g, 16px) * (var(--n, 5) - 2) / 2); }
-.row .dl { position: relative; width: 46px; margin-right: calc(var(--g, 16px) * 4 - 46px); padding: 0; gap: 0; } /* 押せる幅(ペンで書けない所)は前と同じ 46px */
+.row .dl { position: relative; width: 46px; margin-right: calc(var(--gx, 16px) * 4 - 46px); padding: 0; gap: 0; } /* 押せる幅(ペンで書けない所)は前と同じ 46px */
 .row .dw, .row .dn { position: absolute; left: 0; line-height: 0; white-space: nowrap; }
-.row .dw { top: calc(var(--g, 16px) - .4em); } .row .dn { top: calc(var(--g, 16px) * 3 - .4em); }
+.row .dw { top: calc(var(--g, 16px) - .4em - .5px); } .row .dn { top: calc(var(--g, 16px) * 3 - .4em); }
 .row .items { gap: 0; margin-top: calc(var(--g, 16px) - var(--lh) / 2 - 5.4px); }
 .row .it { height: var(--lh); flex-shrink: 0; align-items: center; } .row .hol { height: var(--lh); flex-shrink: 0; line-height: var(--lh); }
 .row .it .tx, .row .it .tm { line-height: 1.2; }
@@ -714,10 +714,10 @@ svg[viewBox="0 0 24 24"] { stroke-width: 1.25; }
 .spread.full .pg.L::after { width: 1.34px; left: calc(50% - .67px); }
 .sg .evm { display: block; margin: 0 auto; }
 /* 週: 予定もやることも、文字の始まりは左から8目め(ドットの列)。時刻はその手前の決まった幅に入る。終日は時刻のところを空ける */
-.row { --tm: calc(var(--g, 16px) * 4 - 30px); }
+.row { --tm: calc(var(--gx, 16px) * 4 - 30px); }
 .row .it .tm { width: var(--tm); position: relative; top: -1px; } .row .sg .evm { position: relative; top: -1px; } /* 時刻と印の上下の真ん中を、予定の名前にそろえる */
 .eb .evm { margin-right: 3px; vertical-align: -.02em; } .eb.one .evm { --ms: 9px; }
 .row .it > .sg + .tw { margin-left: calc(var(--tm) + 8px); }
-.row .hol { padding-left: calc(var(--g, 16px) * 4); }
+.row .hol { padding-left: calc(var(--gx, 16px) * 4); }
 /* 日: 終日の予定の頭は、下の時間割の予定とそろえる */
 .pb .ad { padding-left: calc(10.8% + 11px); gap: 12px; } /* 印の列を、下の時刻のある予定の印とそろえる */
