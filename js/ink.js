@@ -377,7 +377,7 @@ T.ink = (function () {
       this.z = this.r.width / this.page.offsetWidth || 1;
       const x = (e.clientX - this.r.left) / this.z, y = (e.clientY - this.r.top) / this.z;
       let g = this.hit(x, y), wide = g && g.wide;
-      if (!g && pen) { g = this.near(x, y); wide = true; } // 枠の外: ペンなら一番近い枠に書く(ページのどこからでも書ける)
+      if (!g && pen) { const el = e.target.closest('[data-ink]'); g = this.near(x, y); wide = !(g && el && el.dataset.ink === g.key); /* 月の日曜は、列が枠より左へ広い */ } // 枠の外: ペンなら一番近い枠に書く(ページのどこからでも書ける)
       if (!g || e.target.closest('[data-nodraw]')) return; // ペンの窓の上では書かない
       const tool = this.opt.pen ? 'pen' : T.state.tool, erase = tool === 'eraser' && !this.opt.noErase;
       // ボタンの上では書かない。枠の外では、押せる字(日付・やること)もそのまま押せる。
@@ -701,10 +701,22 @@ T.ink = (function () {
      ・週・月の行: 前に書いた字が次の行にはみ出すときは、その分だけ上へずらす(data-dy。ページの中の px)
      ・日の時間割: 前に書いた日は、同じ時刻の高さにくるように縮める(幅の基準 data-w0 を大きくする)
      ・メモ欄・ページ全体の枠: 書いたものが紙の外へ出るときだけ、入るように縮める(data-w0) */
+  /* v0.9.19 で折り目を画面の真ん中へ移し、開いた画面の書く場所の幅が変わった(367 → 左 431・右 365)。
+     ・開いた画面: 字は前と同じ大きさのまま出す(行・時刻・ドットとずれないように)。月の行だけは列に合わせて幅に比例
+     ・閉じた画面: 開いた画面の広くなった所に書いた字が紙の外へ出るときだけ、入るように縮める
+     ・年: 前に字を書いた年は、カレンダーの幅も前のまま(old18 にその年を覚える) */
+  const WAS = 367, PGW = 423, MEMOW = 98.9, YEARS = 'old18';
+  const base = (kind, el, mode) => mode !== 'spread' || kind === 'mr' ? W0 : W0 * el.offsetWidth / (kind === 'tl' || kind === 'yl' ? PGW : kind === 'mm' ? MEMOW : WAS);
+  const oldYear = y => T.state.mode === 'spread' && (T.store.peek(YEARS) || []).includes(String(y));
   const OLD = 'old17', OLDH = { spread: { wr: 89, mr: 315, dg: 458 }, single: { wr: 103, mr: 767, dg: 528 } }; // 前の版の高さ(幅 408 のとき)。mr は月の全部の行
   const boxes = (ink, img) => (ink || []).filter(st => st.p && st.p.length).map(bbox).concat((img || []).map(q => [q.x, q.y, q.x + q.w, q.y + q.h]));
   // はじめて動かしたとき1回だけ: いま字や写真のある行・時間割の、上と下を覚える
   async function markOld() {
+    if (!(await T.store.get(YEARS, null))) {
+      const ys = new Set();
+      for (const t of ['ink:yl:', 'img:yl:']) for (const [key, v] of await T.store.scan(t)) if (v && v.length) ys.add(key.slice(7));
+      T.store.set(YEARS, [...ys]);
+    }
     if (await T.store.get(OLD, null)) return;
     const out = {};
     for (const k of ['wr:', 'mr:', 'dg:']) for (const t of ['ink:', 'img:']) for (const [key, v] of await T.store.scan(t + k)) {
@@ -719,20 +731,29 @@ T.ink = (function () {
     for (const pg of pages) {
       const P = pg.getBoundingClientRect(), n = pg.querySelectorAll('.mg > .mr').length;
       if (P.width) for (const el of pg.querySelectorAll('.pb [data-ink]')) {
-        const key = el.dataset.ink, kind = key.slice(0, 2), b = el.getBoundingClientRect(), s = b.width / W0, o = old[key];
+        const key = el.dataset.ink, kind = key.slice(0, 2), b = el.getBoundingClientRect(), o = old[key], w = base(kind, el, mode), s = b.width / w;
+        let w0 = w;
         if (!s) continue;
         if (was[kind]) {
           const h = b.height / s, h0 = kind === 'mr' ? was.mr / n : was[kind];
-          if (o && kind === 'dg') el.dataset.w0 = (W0 * Math.max(1, Math.min(1.35, h0 / h))).toFixed(1);
-          else if (o) { const d = Math.min(Math.min(o[1], h0) - h, o[0]); if (d > 0.5) el.dataset.dy = (-d * el.offsetWidth / W0).toFixed(1); }
-          continue;
+          if (o && kind === 'dg') w0 = w * Math.max(1, Math.min(1.35, h0 / h));
+          else if (o) { const d = Math.min(Math.min(o[1], h0) - h, o[0]); if (d > 0.5) el.dataset.dy = (-d * el.offsetWidth / w).toFixed(1); }
         }
-        const all = boxes(T.store.peek('ink:' + key), T.store.peek('img:' + key)), id = mode + key, H = (P.bottom - b.top) / s, W = el.dataset.free === undefined ? Infinity : (P.right - b.left) / s;
-        if (!all.length) { kept.delete(id); continue; }
-        const over = (a, z, lim) => z > lim + 3 && ((a + z) / 2 > lim - 4 || z - a < 60) ? z / (lim - 4) : 1; // 長い線が少し出ているだけなら、そのまま
-        const f = Math.min(1.6, all.reduce((m, q) => Math.max(m, over(q[1], q[3], H), over(q[0], q[2], W)), kept.get(id) || 1));
-        kept.set(id, f);
-        if (f > 1.005) el.dataset.w0 = (W0 * f).toFixed(1);
+        const all = was[kind] && mode === 'spread' ? [] : boxes(T.store.peek('ink:' + key), T.store.peek('img:' + key)), id = mode + key, H = (P.bottom - b.top) / s;
+        if (all.length) {
+          const free = el.dataset.free !== undefined, W = (P.right - b.left - (mode === 'spread' ? T.app.safeR() * P.width / pg.offsetWidth : 0)) / s; // 紙の右はし(開いた画面は時計の列の手前)まで
+          const over = (a, z, lim) => z > lim + 3 && ((a + z) / 2 > lim - 4 || z - a < 60) ? z / (lim - 4) : 1; // 長い線が少し出ているだけなら、そのまま
+          let f = kept.get(id) || 1;
+          for (const q of all) {
+            if (!was[kind]) f = Math.max(f, over(q[1], q[3], H), free ? over(q[0], q[2], W) : 1);
+            if (kind === 'mm' && q[2] > w + 30) f = Math.max(f, q[2] / (w - 4)); // 月のメモの列(99 → 64)から出る字は、入るように縮める
+            if (mode === 'single' && !free && kind !== 'mr' && q[2] > W + 12 && q[2] < 505) f = Math.max(f, q[2] / (W - 4)); // 505 より右は、となりのページへまたいだ線
+          }
+          f = Math.min(1.6, f);
+          kept.set(id, f);
+          if (f > 1.005) w0 *= f;
+        } else kept.delete(id);
+        if (Math.abs(w0 - W0) > 0.05) el.dataset.w0 = w0.toFixed(1); else delete el.dataset.w0;
       }
     }
   }
@@ -759,5 +780,5 @@ T.ink = (function () {
     return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"${st.o !== undefined ? ` stroke-opacity="${st.o}"` : ''}/>`).join('')}</svg>`;
   }
 
-  return { Layer, markOld, fit, undo, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut, _ahead: ahead };
+  return { Layer, markOld, oldYear, fit, undo, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut, _ahead: ahead };
 })();

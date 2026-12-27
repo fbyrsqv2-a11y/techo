@@ -14,6 +14,7 @@
     suppressClick(ms = 350) { suppressUntil = performance.now() + ms; },
     penTick(first) { lastPen = performance.now(); if (first) noticePen(); },
     penActive() { return performance.now() - lastPen < 700; },
+    safeR: () => safeR(),
     page() { return full() || (S.mode === 'single' && S.side === 'L') ? pgL : pgR; },
     zoom() { return Z.k; },
     zoomAt() { return { ...Z }; },
@@ -335,7 +336,7 @@
     const bot = (e, pg = pgL) => (e.getBoundingClientRect().bottom - pg.getBoundingClientRect().top) * k;
     const B = pgL.offsetHeight - (parseFloat(getComputedStyle(pbL).paddingBottom) || 0);
     const near = h => h / Math.max(1, Math.round(h / 16)), mod = (a, b) => ((a % b) + b) % b;
-    let A = parseFloat(getComputedStyle(pbL).paddingTop) || 0, g = 16, gx = 0, xo = 0;
+    let A = parseFloat(getComputedStyle(pbL).paddingTop) || 0, g = 16, gx = 0, xo = 0, ml = 0;
     if (q('.mg > .mr')) { // 月: 横の線は行、縦の線は列。点の縦横の間隔がなるべく同じになる目の数を選ぶ
       const mg = q('.mg'), mr = q('.mg > .mr'), n = mg.querySelectorAll(':scope > .mr').length;
       A = top(mr);
@@ -347,18 +348,25 @@
         const cost = Math.abs(px / py - 1) + Math.abs(Math.sqrt(px * py) - 16) / 64;
         if (cost < best) { best = cost; g = py; gx = px; }
       }
-      xo = 0.5;
+      xo = 0.5; ml = (mr.getBoundingClientRect().left - r.left) * k; // 縦の線は行の左はし(日曜の列の始まり)から数える
     } else if (q('.wk')) { A = top(q('.wk')); const h = (bot(q('.wk')) - A) / 7; g = near(h); q('.wk').style.setProperty('--n', Math.round(h / g)); } // 週: 7行
     else if (q('.tg')) { A = top(q('.ad')); g = (B - A - 62) / 30; } // 日: 終日 2目 + 1目 + 0〜24時 24目 + 1目 + TODAY 2目 + やること3行
     else if (q('.tdl')) { A = top(q('.tdl')); g = near(B - A); } // ToDo: 見出しと1行が2目
     else if (q('.yg')) { A = top(q('.yg')); g = (bot(q('.yg')) - A) / 32; } // 年: 4段 × 8目
     gx = gx || g;
     for (const pg of [pgL, pgR]) {
-      const padL = parseFloat(getComputedStyle(pg.querySelector('.pb')).paddingLeft) || 0;
+      const padL = ml || parseFloat(getComputedStyle(pg.querySelector('.pb')).paddingLeft) || 0;
       pg.style.setProperty('--g', g.toFixed(3) + 'px');
       pg.style.setProperty('--gx', gx.toFixed(3) + 'px');
       pg.style.setProperty('--dx', mod(padL + xo - gx / 2, gx).toFixed(3) + 'px');
       pg.style.setProperty('--dy', mod(A + 0.5 - g / 2, g).toFixed(3) + 'px');
+    }
+    // 週の見出しの小さい字の頭を、数字のすぐ右のドットの列に
+    const ym = q('.sub.wym');
+    if (ym) {
+      ym.style.marginLeft = '';
+      const x = e => (e.getBoundingClientRect().left - r.left) * k, L = x(q('.wk')), b = q('.wkh .big').getBoundingClientRect();
+      ym.style.marginLeft = (L + Math.ceil(((b.right - r.left) * k + 8 - L) / gx) * gx - x(ym)).toFixed(2) + 'px';
     }
     // 右のページ(メモ)の見出しの線も目の上に
     const nh = pgR.offsetHeight && pgR.querySelector('.pb > .nh');
@@ -638,6 +646,9 @@
     const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
     if (!typing && (window.scrollX || window.scrollY || (window.visualViewport && visualViewport.offsetTop > 0 && visualViewport.scale <= 1.01))) window.scrollTo(0, 0);
   }
+
+  // 時計の列(右)の幅。ここは押せないので、押すものを置かない
+  const safeR = () => (edgeProbe && parseFloat(getComputedStyle(edgeProbe).paddingRight)) || 0;
 
   function setTool(t) {
     closePop();

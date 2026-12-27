@@ -88,12 +88,6 @@
       `<div class="notes" data-ink="${o.key}" data-free></div>`;
   }
 
-  function ymLabel(a, b) {
-    const A = T.parse(a), B = T.parse(b), ma = T.MON[A.getMonth()], mb = T.MON[B.getMonth()];
-    if (A.getFullYear() !== B.getFullYear()) return `${ma} ${A.getFullYear()} — ${mb} ${B.getFullYear()}`;
-    return ma !== mb ? `${ma} — ${mb} ${B.getFullYear()}` : `${ma} ${A.getFullYear()}`;
-  }
-
   /* ---------- 週 ---------- */
   function weekRow(d, c) {
     const D = T.parse(d), hol = T.holiday(d), red = D.getDay() === 0 || !!hol;
@@ -111,10 +105,10 @@
       return k.concat(pkey('nw:' + sw));
     },
     left(c) {
-      const sw = T.weekStart(T.state.date), ew = T.addDays(sw, 6), A = T.parse(sw), B = T.parse(ew);
+      const sw = T.weekStart(T.state.date), A = T.parse(sw);
       let rows = '';
       for (let i = 0; i < 7; i++) rows += weekRow(T.addDays(sw, i), c);
-      return `<div class="hd"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub">${ymLabel(sw, ew)}<br>${pad(A.getDate())} — ${pad(B.getDate())}</div>${arrows('週')}</div>` +
+      return `<div class="hd wkh"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub wym"><span>${T.MON[A.getMonth()]}</span><br>${A.getFullYear()}</div>${arrows('週')}</div>` +
         `<div class="wk">${rows}</div>`;
     },
     right(c) {
@@ -268,7 +262,7 @@
       }
       return `<div class="pgink" data-ink="yl:${y}"></div>` +
         `<div class="hd"><h1 class="mono big">${y}</h1><div class="mono sub">YEAR<br>JAN — DEC</div>${arrows('年')}</div>` +
-        `<div class="yg">${g}</div>`;
+        `<div class="yg${T.ink.oldYear(y) ? ' was' : ''}">${g}</div>`;
     },
     right(c) {
       const y = T.state.date.slice(0, 4);
