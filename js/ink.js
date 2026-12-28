@@ -42,13 +42,21 @@ T.ink = (function () {
   }
   const stylus = e => [...e.changedTouches].some(t => t.touchType === 'stylus');
 
-  // 線の通り道(点の真ん中を通る2次曲線でなめらかに)。from: 何番目の点から(その手前の真ん中から始める)。open: 最後の点までは引かず、手前の真ん中で止める
+  // 曲線の引っぱる点。点そのものを使うと曲がる所で線が内側へ削れ、ペンの通った所から離れる(点がまばらだと 1px 以上)。外へ少しずらすと、線がほぼ点の上を通る
+  function pull(p, i) {
+    if (i < 2 || i > p.length - 4) return [p[i], p[i + 1]];
+    const ax = p[i] - p[i - 2], ay = p[i + 1] - p[i - 1], bx = p[i + 2] - p[i], by = p[i + 3] - p[i + 1], dx = (ax - bx) / 8, dy = (ay - by) / 8;
+    const d = Math.hypot(dx, dy), m = Math.min(Math.hypot(ax, ay), Math.hypot(bx, by)) / 2, f = d > m ? m / d : 1;
+    return [p[i] + dx * f, p[i + 1] + dy * f];
+  }
+  // 線の通り道(点と点の真ん中あたりをつなぐ2次曲線でなめらかに)。from: 何番目の点から(その手前の真ん中から始める)。open: 最後の2点までは引かず、その手前の真ん中で止める
   function path(c, p, from = 0, open = false) {
-    const n = p.length, k = from * 2;
+    const n = p.length, k = from * 2, s = Math.max(2, k);
+    let a = pull(p, s - 2), b = pull(p, s);
     c.beginPath();
-    if (k) c.moveTo((p[k - 2] + p[k]) / 2, (p[k - 1] + p[k + 1]) / 2);
-    else { c.moveTo(p[0], p[1]); c.lineTo((p[0] + p[2]) / 2, (p[1] + p[3]) / 2); }
-    for (let i = Math.max(2, k); i < n - 2; i += 2) c.quadraticCurveTo(p[i], p[i + 1], (p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2);
+    if (k) c.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    else { c.moveTo(p[0], p[1]); c.lineTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
+    for (let i = s; i < n - (open ? 4 : 2); i += 2) { a = b; b = pull(p, i + 2); c.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
     if (!open) c.lineTo(p[n - 2], p[n - 1]);
   }
   // 色鉛筆の紙のざらつき(色ごとに作って使いまわす)。点の集まりの模様で線を塗る
@@ -178,8 +186,9 @@ T.ink = (function () {
   /* 少し先の位置の見込み(画面に出るまでの遅れを補う)。tr: 最近の点 [[時刻, x, y]...]。返すのは [[x, y]...]
      最近 SPAN ms の点に2次の曲線をあてはめて、いまの速さ・向き・曲がり方・加速を出し、そのまま続ける。
      長さは、少し前の点から同じやり方で「いま」を当ててみて、当たっている所まで伸ばす(まっすぐ・なめらかな所は長く、折れる所は短く)。
+     どこまで伸ばすかは設定の「線の先読み」(penLead)。長いほど遅れは縮むが、離したときに引っこむ・横にぶれるのが目立つ。短い(はじめの値)は、字を書くくらいの動きでは 4px まで、長い線では伸ばす(v0.9.29)
      前は 12ms で決め打ち。ブラウザの見込み(getPredictedEvents)は長さが選べず、手元で良し悪しを確かめられないので使わない */
-  const SPAN = 22, LEAST = 10, LOOK = [14, 18, 22, 25, 28], FAR = 60;
+  const SPAN = 22, LEAST = 10, LOOK = [14, 18, 22, 25, 28], FAR = { off: 0, short: 4, long: 60 };
   function motion(tr, end) {
     const z = tr[end];
     let n = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, x0 = 0, x1 = 0, x2 = 0, y0 = 0, y1 = 0, y2 = 0;
@@ -218,9 +227,10 @@ T.ink = (function () {
     }
     return out;
   }
-  function ahead(tr) {
+  const lead = () => { const v = (T.data.settings || {}).penLead; return v in FAR ? v : 'short'; };
+  function ahead(tr, how = lead()) {
     const e = tr.length - 1, z = tr[e];
-    if (e < 1) return [];
+    if (e < 1 || !FAR[how]) return [];
     let h = LEAST;
     for (const want of LOOK) {
       let i = e;
@@ -231,8 +241,16 @@ T.ink = (function () {
       if (!q || Math.hypot(q[0] - z[1], q[1] - z[2]) > 0.7 + 0.06 * Math.hypot(z[1] - tr[i][1], z[2] - tr[i][2])) break;
       h = want;
     }
-    let px = z[1], py = z[2], len = 0;
-    return onward(tr, e, h).filter(q => { len += Math.hypot(q[0] - px, q[1] - py); px = q[0]; py = q[1]; return len <= FAR; });
+    let s = e, len = 0;
+    while (s > 0 && z[0] - tr[s - 1][0] <= 160) s--;
+    const far = FAR[how] + Math.max(0, Math.min(40, (Math.hypot(z[1] - tr[s][1], z[2] - tr[s][2]) - 40) * 0.8)) * (how === 'short'), out = []; // 最近 160ms に進んだ長さで、長い線かどうかを見る(長い のときは、前の版と同じ 60px まで)
+    let x = z[1], y = z[2];
+    for (const q of onward(tr, e, h)) {
+      const d = Math.hypot(q[0] - x, q[1] - y);
+      if (len + d > far) { const f = (far - len) / d; out.push([x + (q[0] - x) * f, y + (q[1] - y) * f]); break; }
+      len += d; [x, y] = q; out.push(q);
+    }
+    return out;
   }
 
   const PANE = [300, 220]; // 書いている線を入れる窓の大きさ(画面の px)
@@ -593,14 +611,14 @@ T.ink = (function () {
       if (a.tr.length > 40) a.tr.splice(0, a.tr.length - 40);
       this.tip(ahead(a.tr).flatMap(c => { const [x, y] = at(c); return [(x - a.g.x) / a.g.s, (y - a.g.y) / a.g.s]; }));
     }
-    // 書いている線の、もう動かない所をページのキャンバスに移す(ペンだけ。窓から出る・長くなったとき)。最後の点の手前の真ん中まで
+    // 書いている線の、もう動かない所をページのキャンバスに移す(ペンだけ。窓から出る・長くなったとき)。最後の2点の手前の真ん中まで(最後の点の形は、次の点で決まる)
     settle(on, st) {
       const [l, g, from] = on, c = l.ctx, k = l.dpr;
       c.setTransform(k * g.s, 0, 0, k * g.s, k * g.x, k * g.y);
       c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = st.c; c.lineWidth = st.w;
       path(c, st.p, from, true); c.stroke();
       c.setTransform(1, 0, 0, 1, 0, 0);
-      on[2] = st.p.length / 2 - 1;
+      on[2] = st.p.length / 2 - 2;
     }
     // 色鉛筆: ペンを寝かせると太く薄く。筆圧のわかるペンなら、強く押すと濃く(線1本ごとの平均)
     feel(e) {
@@ -623,7 +641,7 @@ T.ink = (function () {
         l.wipeLive();
         let b = box();
         if (!l.shows(b)) continue; // となりのページにかからない所は描かない
-        if (!st.t && n / 2 - on[2] > 3 && (n / 2 - on[2] > 24 || !l.holds(b))) { this.settle(on, st); b = box(); }
+        if (!st.t && n / 2 - on[2] > 4 && (n / 2 - on[2] > 24 || !l.holds(b))) { this.settle(on, st); b = box(); }
         l.hold(b);
         const c = l.lctx, k = l.dpr;
         c.setTransform(k * g.s, 0, 0, k * g.s, k * (g.x - l.win[0]), k * (g.y - l.win[1]));
@@ -664,6 +682,8 @@ T.ink = (function () {
       const a = this.a;
       if (!a || e.pointerId !== a.id) return;
       if (e.pointerType === 'pen') T.app.penTick();
+      const z = a.tr && a.tr[a.tr.length - 1]; // 離した所まで(最後の知らせのあとに進んだ分)
+      if (z && Math.hypot(e.clientX - z[1], e.clientY - z[2]) < 20) a.raw = [((e.clientX - this.r.left) / this.z - a.g.x) / a.g.s, ((e.clientY - this.r.top) / this.z - a.g.y) / a.g.s];
       this.finish();
     }
     // 2本指の拡大が始まった: 指で書きかけた線は捨てる
@@ -694,6 +714,8 @@ T.ink = (function () {
         if (a.removed.length && !this.opt.noUndo) pushUndo({ t: 'erase', list: a.removed });
         if (!a.removed.length && a.locks.size && T.lasso) T.lasso.showKeys([...a.locks]); // ロックした線だけに触れた: 消えないわけが分かるように鍵を出す
       } else {
+        const q = a.st.p, n = q.length, d = Math.hypot(a.raw[0] - q[n - 2], a.raw[1] - q[n - 1]);
+        if (d > (n > 2 ? 0.05 : 0.8)) q.push(...a.raw.map(v => Math.round(v * 10) / 10)); // 間引いた最後の点も残す(離したときに、線の終わりが縮まないように)
         this.home(a);
         const k = 'ink:' + a.g.key;
         const arr = T.store.peek(k) || [];
@@ -1039,8 +1061,8 @@ T.ink = (function () {
     const f = v => Math.round(v * 10) / 10;
     const d = p => {
       if (p.length <= 2) return `M${f(p[0])} ${f(p[1])}h0.1`;
-      let s = `M${f(p[0])} ${f(p[1])}L${f((p[0] + p[2]) / 2)} ${f((p[1] + p[3]) / 2)}`;
-      for (let i = 2; i < p.length - 2; i += 2) s += `Q${f(p[i])} ${f(p[i + 1])} ${f((p[i] + p[i + 2]) / 2)} ${f((p[i + 1] + p[i + 3]) / 2)}`;
+      let a = [p[0], p[1]], b = pull(p, 2), s = `M${f(p[0])} ${f(p[1])}L${f((a[0] + b[0]) / 2)} ${f((a[1] + b[1]) / 2)}`;
+      for (let i = 2; i < p.length - 2; i += 2) { a = b; b = pull(p, i + 2); s += `Q${f(a[0])} ${f(a[1])} ${f((a[0] + b[0]) / 2)} ${f((a[1] + b[1]) / 2)}`; }
       return s + `L${f(p[p.length - 2])} ${f(p[p.length - 1])}`;
     };
     const w = Math.round(h * vw / vh);

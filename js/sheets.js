@@ -284,6 +284,7 @@ T.sheets = (function () {
     const g = { url: '', msg: '', busy: false, adding: false, armed: '' };
     const html = () => hd('SETTINGS', '設定') + googleHtml(g) +
       `<div class="set">${chk('sh-finger', st.fingerDraw, 'メモのページで指でも書く')}<p class="note-txt">Apple Pencil を使うときはオフがおすすめです(指はページめくりなどの操作だけになります)。</p></div>` +
+      `<div class="set"><div class="k2 jp">線の先読み</div><div class="pick">${[['off', 'なし'], ['short', '短い'], ['long', '長い']].map(([v, n]) => { const on = (st.penLead || 'short') === v; return `<button data-act="sh-lead" data-v="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}"><span class="jp jpc">${n}</span></button>`; }).join('')}</div><p class="note-txt">ペンの少し先まで線を伸ばして、遅れて見えるのを補います。長いほど遅れは減りますが、離したときに線の先が引っこみやすくなります。</p></div>` +
       `<div class="set">${chk('sh-cover', T.app.coverOn(), '開いたときに表紙を出す')}<p class="note-txt">表紙の画像: ${T.app.coverImage() ? '選んだ画像(見開きの裏表紙から表表紙にまたがって出ます)' : 'なし(黒い布の表紙)'}</p>` +
         `<div class="row2"><button class="btn" data-act="sh-cimg"><span class="jp jpc">画像を選ぶ</span></button>${T.app.coverImage() ? '<button class="btn" data-act="sh-cimg-off"><span class="jp jpc">画像を外す</span></button>' : ''}</div>` +
         `<input type="file" name="cimg" accept="image/*" hidden>` +
@@ -336,6 +337,7 @@ T.sheets = (function () {
         T.google.disconnect(id);
         T.toast((ac ? ac.label + ' と' : '') + 'つなぐのをやめました');
       } else if (a === 'sh-finger') { st.fingerDraw = !st.fingerDraw; T.data.saveSettings(); redraw(); }
+      else if (a === 'sh-lead') { st.penLead = btn.dataset.v; T.data.saveSettings(); redraw(); }
       else if (a === 'sh-cover') { T.app.setCover(!T.app.coverOn()); redraw(); }
       else if (a === 'sh-cimg') el.querySelector('[name=cimg]').click();
       else if (a === 'sh-band') { const c = btn.dataset.c; T.app.setBandColor(c === BANDS[0][0] ? '' : c); redraw(); }
