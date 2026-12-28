@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>確認A</title>
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="確認A">
+<meta name="theme-color" content="#E4E2DC"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
+<style>
+*{box-sizing:border-box} html,body{margin:0;height:100%;background:#E4E2DC}
+body{position:fixed;inset:0;overflow:hidden;font:15px/1.5 -apple-system,"Noto Sans JP",sans-serif;color:#141414;-webkit-user-select:none;user-select:none}
+#f{position:absolute;inset:0;border:4px solid #141414;padding:14px 18px;display:flex;gap:18px;flex-wrap:wrap;align-content:flex-start;overflow:hidden}
+h1{margin:0;font-size:64px;line-height:1;color:#141414} #v{font-size:22px;font-weight:700} #s{white-space:pre-line}
+#l{white-space:pre-wrap;font:12px/1.55 ui-monospace,monospace;flex:1 1 300px}
+.c{flex:0 0 auto;max-width:300px}
+</style></head><body>
+<div id="f"><div class="c"><h1>A</h1><div id="v"></div><div id="s"></div></div><div id="l"></div></div>
+<script>
+(() => {
+  const $ = i => document.getElementById(i), K = 'chk-A';
+  const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.append(probe);
+  const unit = u => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;visibility:hidden;width:0;height:100' + u; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let log = []; try { log = JSON.parse(localStorage.getItem(K)) || []; } catch (e) {}
+  // 開いた画面(横長・幅760以上)で、画面の短い辺より 40px 以上低ければ「縮んでいる」
+  const lost = () => { const w = innerWidth, h = innerHeight, s = Math.min(screen.width, screen.height); return w > h && w >= 760 && s >= 600 && s - h >= 40 ? s - h : 0; };
+  function draw() {
+    const c = getComputedStyle(probe), v = visualViewport, n = lost();
+    $('v').textContent = innerWidth + ' × ' + innerHeight + (n ? '  縮み ' + n : '  正常');
+    $('s').textContent = ['画面 ' + screen.width + ' × ' + screen.height, '見える所 ' + (v ? Math.round(v.width) + ' × ' + Math.round(v.height) + ' 上' + Math.round(v.offsetTop) : '-'), '余白 上' + c.paddingTop + ' 右' + c.paddingRight + ' 下' + c.paddingBottom + ' 左' + c.paddingLeft, 'lvh ' + unit('lvh') + ' / dvh ' + unit('dvh') + ' / vh ' + unit('vh'), 'ホーム画面 ' + (navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'はい' : 'いいえ')].join('\n');
+    $('l').textContent = log.slice(-16).join('\n');
+  }
+  function add(t) { const d = new Date(), z = x => String(x).padStart(2, '0'); log.push(z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + ' ' + t + ' ' + innerWidth + '×' + innerHeight); log = log.slice(-40); try { localStorage.setItem(K, JSON.stringify(log)); } catch (e) {} draw(); }
+  // 縮んでいたら、アプリの側から戻せるかを順に試す
+  let busy = false;
+  async function heal() {
+    if (busy) return; busy = true;
+    await wait(1500);
+    if (lost() && !document.hidden) {
+      const tries = [
+        ['試1 高い部品', async () => { const e = document.createElement('div'); e.id = 'tall'; e.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:100lvh;visibility:hidden;pointer-events:none'; document.documentElement.append(e); await wait(1000); }, () => { const e = $('tall'); if (e) e.remove(); }],
+        ['試2 表示設定', async () => { const m = document.querySelector('meta[name=viewport]'), o = m.content; m.content = 'width=device-width, initial-scale=1'; await wait(300); m.content = o; await wait(900); }, () => {}],
+        ['試3 高さを固定', async () => { document.documentElement.style.height = Math.min(screen.width, screen.height) + 'px'; scrollTo(0, 1); await wait(300); scrollTo(0, 0); await wait(900); }, () => { document.documentElement.style.height = ''; scrollTo(0, 0); }]
+      ];
+      for (const [t, f, undo] of tries) { const b = innerHeight; await f(); const ok = !lost(); add(t + (ok ? ' ○' : ' ×') + ' ' + b + '→'); if (ok) break; undo(); }
+    }
+    busy = false;
+  }
+  add('起動');
+  addEventListener('resize', () => add('大きさ'));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; add('戻った'); setTimeout(draw, 800); heal(); });
+  setInterval(draw, 1000); heal(); window.__techoReady = true; window.__log = () => log;
+})();
+</script></body></html>
