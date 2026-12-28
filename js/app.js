@@ -357,6 +357,7 @@
   const full = () => !!T.views[S.view].full; // 見開き全体で1ページ(月)
   async function render() {
     if (tn && !tn.landing) { tn.again = true; return; } // めくっている間は待って、終わってから描く
+    if (filling) { fillAgain = true; return; } // 画面の高さを戻している途中(せまい幅で描かない)。終わってから描く
     const my = ++tok;
     const V = T.views[S.view];
     if (V.full) S.side = 'L';
@@ -423,6 +424,7 @@
   }
 
   function relayout() {
+    if (filling) return;
     snapDots(pgL, pgR); // 行の高さが決まってから、入りきる数を数える
     fit(bodyL);
     layerL.layout();
@@ -767,6 +769,7 @@
   // 2. キーボードを閉じたあと等で画面が少しスクロールしたままになると、見た目と押せる位置がずれる。入力中でなければ元に戻す
   let edgeProbe = null;
   function fixEdges() {
+    if (filling) return; // 3 の途中。終わったらもう一度来る
     if (!edgeProbe) {
       edgeProbe = document.createElement('div');
       edgeProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
@@ -778,6 +781,44 @@
     else document.documentElement.style.removeProperty('--sat');
     const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
     if (!typing && (window.scrollX || window.scrollY || (window.visualViewport && visualViewport.offsetTop > 0 && visualViewport.scale <= 1.01))) window.scrollTo(0, 0);
+    fillHeight();
+  }
+
+  // 3. 開いたままホームから戻ると、画面が 82px 縮んで上に帯が出る(iPhone の不具合。時計は横にあるのに、上にも時計の分を空ける)。
+  //    viewport の「端まで使う」をいったん外して付け直すと元に戻る(2026-12-28 に実機で確かめた。間は 350ms)
+  let fullProbe = null, filling = false, fillAgain = false, fills = 0, fillTimer = 0, typedAt = -1e9, resized = () => {};
+  // 画面いっぱいの高さ(100lvh)より、どれだけ低いか。時計が上にある向きでは低いのが正しいので、横にあるときだけ
+  function lostHeight() {
+    if (!fullProbe) {
+      fullProbe = document.createElement('div');
+      fullProbe.id = 'fullh';
+      fullProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:100lvh;visibility:hidden;pointer-events:none';
+      document.body.appendChild(fullProbe);
+    }
+    const cs = getComputedStyle(edgeProbe), n = fullProbe.offsetHeight - innerHeight;
+    return Math.max(parseFloat(cs.paddingLeft) || 0, parseFloat(cs.paddingRight) || 0) >= 20 && n >= 40 && n <= 130 ? n : 0;
+  }
+  function fillHeight() {
+    clearTimeout(fillTimer);
+    if (filling || fills >= 3 || document.hidden || !lostHeight()) return; // 戻らないときは3回でやめる(次に手帳へ戻ったら、また試す)
+    // 書いている・めくっている・入力しているあいだは待つ
+    const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+    if (typing || performance.now() - typedAt < 1000 || (window.visualViewport && visualViewport.scale > 1.01) || busy()) { fillTimer = setTimeout(fillHeight, 400); return; }
+    const vp = document.querySelector('meta[name=viewport]'), was = vp.content, w = innerWidth, sl = idx.scrollLeft; // 下の月の目盛りは、幅が変わると横の位置がずれる
+    let same = 0, n = 0;
+    filling = true; fills++; fillAgain = false;
+    vp.content = was.replace(/,\s*viewport-fit=cover/, '');
+    // 付け直しても、幅が戻るまで少しかかり、知らせ(resize)も来ないことがある。戻ったのを見てから描く
+    const wait = () => {
+      same = Math.abs(innerWidth - w) < 1 ? same + 1 : 0;
+      if (same < 3 && ++n < 40) { setTimeout(wait, 50); return; }
+      filling = false;
+      idx.scrollLeft = sl;
+      if (fillAgain) render(); else relayout();
+      resized(); setTimeout(resized, 1000);
+      fixEdges();
+    };
+    setTimeout(() => { vp.content = was; setTimeout(wait, 50); }, 350);
   }
 
   // 時計の列(右)の幅。上のほうに時計と電波の印が出るので、ボタンは置かない(書く場所と日付は、印の下まで使う)
@@ -1316,6 +1357,7 @@
     S.mode = detectMode();
     layerL = new T.ink.Layer(pgL);
     layerR = new T.ink.Layer(pgR);
+    for (const k of ['pointerdown', 'click']) document.addEventListener(k, e => { if (filling) { e.stopImmediatePropagation(); if (k === 'click') e.preventDefault(); } }, true); // 画面の高さを戻している一瞬は、書きはじめない・押さない(場所がずれる)
     bindOver(); // ほかの pointerdown より先に見る
     // 書いた・めくった操作から出るタップだけを捨てる(次に触れたら元に戻す)
     document.addEventListener('pointerdown', e => {
@@ -1331,25 +1373,27 @@
     fixEdges();
     addEventListener('resize', fixEdges);
     addEventListener('orientationchange', () => setTimeout(fixEdges, 300));
-    addEventListener('focusout', () => setTimeout(fixEdges, 300)); // キーボードが閉じたあと
-    const later = () => { fixEdges(); [250, 800, 2000].forEach(ms => setTimeout(fixEdges, ms)); };
+    addEventListener('focusout', () => { typedAt = performance.now(); setTimeout(fixEdges, 300); }); // キーボードが閉じたあと
+    const later = () => { fills = 0; fixEdges(); [250, 800, 2000].forEach(ms => setTimeout(fixEdges, ms)); };
     addEventListener('pageshow', later); // ホームから戻ったとき
     document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
     if (window.visualViewport) { visualViewport.addEventListener('resize', fixEdges); visualViewport.addEventListener('scroll', fixEdges); }
     let rt, zt, size = screenSize().join('x');
-    addEventListener('resize', () => {
+    resized = () => {
       clearTimeout(rt);
       rt = setTimeout(() => {
+        if (filling) return; // 画面の高さを戻している途中。終わったらもう一度来る
         const now = screenSize().join('x');
         if (now === size) return; // 指で拡大しただけ(画面の大きさは同じ)
         size = now;
         turnDrop();
         setZoom(1, 0, 0);
         const m = detectMode();
-        if (m !== S.mode) { S.mode = m; S.side = 'L'; T.sheets.close(); }
+        if (m !== S.mode) { S.mode = m; S.side = 'L'; T.sheets.close(); fills = 0; }
         render();
       }, 120);
-    });
+    };
+    addEventListener('resize', resized);
     // 指で拡大・縮小したら、手書きをその細かさで描きなおす
     if (window.visualViewport) visualViewport.addEventListener('resize', () => { clearTimeout(zt); zt = setTimeout(T.ink.relayoutAll, 150); });
     document.addEventListener('visibilitychange', () => {
@@ -1365,6 +1409,7 @@
     T.google.wake(); // つないでいれば、10分以上たっていたら読みなおす(終わったら描きなおす)
     await render();
     booted();
+    later(); // 起動の途中で縮んでいたとき
     keepFresh();
     window.__techoReady = true;
   }
