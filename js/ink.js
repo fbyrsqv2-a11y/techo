@@ -236,6 +236,79 @@ T.ink = (function () {
   }
 
   const PANE = [300, 220]; // 書いている線を入れる窓の大きさ(画面の px)
+  /* ---------- 書く場所 ----------
+     どちらの画面でも、手書きは同じ行・同じドットに出す(v0.9.24)
+     ・週・日・ToDo・年・メモ: 倍率をドットの縦の間隔(--g)から決める。前は枠の幅から決めていたので、幅の違う分だけ下へ行くほどずれた(最大 30px)
+     ・ToDo・年のページ全体の枠: 見出しの線と中身の左はしを基準にする(data-dx・data-dy)
+     ・月は1日のマスの縦横の比が両方の画面で違うので、マスの左上を基準にする
+         mc:<日> 開いた画面で書いたもの。閉じた画面では、マスに入るだけ縮める(縮めるのは横の比まで。長く続けて書いた字や日をまたぐ線は、列に合わせた幅になる)
+         mk:<日> 閉じた画面で書いたものと、日付を囲む印。どちらの画面でも同じ大きさ
+         mz:<週> 閉じた画面で日をまたいで引いた線。列に合わせて幅が変わる
+         mr:<週> 1週目の上(見出しのまわり)に書いたものと、写真
+     ・年は月のマスごと(yc:<年-月>)。マスの外は yl:<年> */
+  const UNIT = 0.9004, GO = 13.543, GC = 13.429, OROW = 790.1, CROW = 425, PGS = 1.0368; // 開いた画面の倍率とドットの間隔・閉じた画面の間隔・月の行の幅・ページ全体の枠の倍率(開いた画面で、これまでの字の見え方が変わらない値)
+  const single = () => T.state.mode === 'single';
+  const unitOf = page => UNIT * (parseFloat(page.style.getPropertyValue('--g')) || GO) / GO;
+  const forPics = keys => keys.filter(k => !/^(mc|mk|mz|yc):/.test(k));
+  function places(page, r, z) {
+    const out = [], rows = new Map(), here = single() ? 'mk' : 'mc';
+    for (const el of page.querySelectorAll('[data-ink]')) {
+      const b = el.getBoundingClientRect(), g = { key: el.dataset.ink, x: (b.left - r.left) / z + (+el.dataset.dx || 0), y: (b.top - r.top) / z + (+el.dataset.dy || 0), w: b.width / z, h: b.height / z, s: b.width / z / (+el.dataset.w0 || W0), free: el.dataset.free, wide: el.classList.contains('pgink') };
+      out.push(g);
+      if (el.classList.contains('mr')) rows.set(el, { x: g.x, y: (b.top - r.top) / z, w: g.w / 7, h: g.h, row: g.key });
+    }
+    const cells = page.querySelectorAll('[data-cell]'), u = cells.length ? unitOf(page) : 1;
+    for (const [el, q] of rows) out.push({ key: 'mz:' + q.row.slice(3), x: q.x, y: q.y + (+el.dataset.dz || 0), w: q.w * 7, h: q.h, s: q.w * 7 / W0, cell: 'mz', row: q.row });
+    for (const el of cells) {
+      const id = el.dataset.cell, q = rows.get(el.parentNode);
+      if (q) {
+        const o = Object.assign({}, q, { x: q.x + q.w * [...el.parentNode.querySelectorAll(':scope > [data-cell]')].indexOf(el) });
+        for (const k of ['mc', 'mk']) out.push(Object.assign({}, o, { key: k + ':' + id, y: o.y + (k === 'mc' ? +el.dataset.dy || 0 : 0), s: u * (k === 'mc' ? +el.dataset.q || 1 : 1), cell: k, at: k === here }));
+      } else {
+        const b = el.getBoundingClientRect();
+        out.push({ key: 'yc:' + id, x: (b.left - r.left) / z, y: (b.top - r.top) / z, w: b.width / z, h: b.height / z, s: u, cell: 'yc', at: true, wide: true });
+      }
+    }
+    return out;
+  }
+  // 日付の数字を囲む印か(b: マスの左上からの px)
+  const ring = b => b[0] < 9 && b[2] > 13 && b[1] < 12 && b[3] > 18 && b[2] - b[0] <= 44 && b[3] - b[1] <= 40;
+  // 近くにあるものどうしをまとめる(字の線がばらばらのマスに分かれないように)。番号の組を返す
+  function bunch(bs, gap) {
+    const left = new Set(bs.keys()), out = [];
+    while (left.size) {
+      const g = [left.values().next().value];
+      left.delete(g[0]);
+      for (let i = 0; i < g.length; i++) for (const j of [...left]) { const a = bs[g[i]], b = bs[j]; if (a[0] - gap < b[2] && a[2] + gap > b[0] && a[1] - gap < b[3] && a[3] + gap > b[1]) { left.delete(j); g.push(j); } }
+      out.push(g);
+    }
+    return out;
+  }
+  const union = bs => bs.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+  // 動かした・貼りつけた線の置き場所。bs: 線の四角、cells: 書けるマス { key, row, x0, y0, x1, y1 }(同じ座標)、z: 画面の倍率。マスでないものは null
+  function homes(bs, cells, z) {
+    const out = bs.map(() => null);
+    if (!cells.length) return out;
+    const top = Math.min(...cells.map(c => c.y0)), far = (c, x, y) => Math.hypot(Math.max(c.x0 - x, 0, x - c.x1), Math.max(c.y0 - y, 0, y - c.y1));
+    for (const g of bunch(bs, 10 * z)) {
+      const b = union(g.map(i => bs[i])), w = cells[0].x1 - cells[0].x0, x = b[2] - b[0] <= w * 1.1 ? (b[0] + b[2]) / 2 : b[0] + w * 0.15, y = (b[1] + b[3]) / 2;
+      let c = null, d = (cells[0].row ? 26 : 14) * z;
+      if (y >= top - (cells[0].row ? 0 : 14 * z)) for (const q of cells) { const e = far(q, x, y); if (e < d) { d = e; c = q; } }
+      if (c) for (const i of g) {
+        const a = bs[i], on = c.row && cells.find(q => ring([(a[0] - q.x0) / z, (a[1] - q.y0) / z, (a[2] - q.x0) / z, (a[3] - q.y0) / z]));
+        out[i] = on ? 'mk:' + on.key.slice(3) : c.key.startsWith('mk:') && a[2] - a[0] > w * 1.25 ? 'mz:' + c.row.slice(3) : c.key;
+      }
+    }
+    return out;
+  }
+  // 線を、場所 g から場所 h へ付けかえる(見える位置と太さは同じ)
+  function carry(st, g, h) {
+    const f = g.s / h.s, r2 = v => Math.round(v * 100) / 100;
+    st.p = st.p.map((v, i) => r2((v * g.s + (i % 2 ? g.y - h.y : g.x - h.x)) / h.s));
+    st.w = r2((st.w || 1) * f);
+    return st;
+  }
+
   class Layer {
     constructor(page, opt = {}) {
       this.page = page;
@@ -305,11 +378,7 @@ T.ink = (function () {
       this.dpr = cw / W;
       this.size = [W, H];
       this.pane(0, 0);
-      this.regions = [...this.page.querySelectorAll('[data-ink]')].map(el => {
-        const b = el.getBoundingClientRect();
-        const w0 = +el.dataset.w0 || W0;
-        return { key: el.dataset.ink, x: (b.left - r.left) / z, y: (b.top - r.top) / z + (+el.dataset.dy || 0), w: b.width / z, h: b.height / z, s: b.width / z / w0, free: el.dataset.free, wide: el.classList.contains('pgink') };
-      });
+      this.regions = places(this.page, r, z);
       this.xregions = this.cross();
       this.draw();
       if (T.lasso) T.lasso.refresh();
@@ -337,14 +406,7 @@ T.ink = (function () {
       return [...layers].filter(l => l !== this && l.isPage() && l.page.getBoundingClientRect().width > 0);
     }
     cross() {
-      const out = [], r = this.r, z = this.z;
-      for (const l of this.partners()) {
-        for (const el of l.page.querySelectorAll('[data-ink]')) {
-          const b = el.getBoundingClientRect(), w0 = +el.dataset.w0 || W0;
-          out.push({ key: el.dataset.ink, x: (b.left - r.left) / z, y: (b.top - r.top) / z + (+el.dataset.dy || 0), w: b.width / z, h: b.height / z, s: b.width / z / w0 });
-        }
-      }
-      return out;
+      return this.partners().flatMap(l => places(l.page, this.r, this.z));
     }
     // 書いている線が、となりのページのどの位置にあたるか
     mirrors(key) {
@@ -396,16 +458,42 @@ T.ink = (function () {
       }
     }
     near(x, y) {
+      const c = this.regions.filter(g => g.at && g.row), low = c.length && y >= Math.min(...c.map(g => g.y)); // 月: 1週目の線より下は日のマス、上(見出しのまわり)は1週目の行
       let best = null, bd = Infinity;
       for (const g of this.regions) {
+        if (g.cell ? !(low && g.at) : low && g.key.startsWith('mr:')) continue;
         const dx = Math.max(g.x - x, 0, x - g.x - g.w), dy = Math.max(g.y - y, 0, y - g.y - g.h), d = dx * dx + dy * dy;
         if (d < bd) { bd = d; best = g; }
       }
       return best;
     }
     hit(x, y) {
-      for (const g of this.regions) if (x >= g.x && x <= g.x + g.w && y >= g.y && y <= g.y + g.h) return g;
-      return null;
+      const on = (g, m = 0) => x >= g.x - m && x <= g.x + g.w + m && y >= g.y - m && y <= g.y + g.h + m, R = this.regions;
+      return R.find(g => g.at && on(g)) || R.find(g => !g.cell && !g.wide && on(g)) || R.find(g => g.cell === 'yc' && on(g, 7)) || R.find(g => !g.cell && on(g)) || null;
+    }
+    // 月と年: 続けて書いた字は、となりのマスへ入っても、書きはじめたマスのものにする
+    stick(x, y, g) {
+      const l = this.last, fam = q => q.row || (/^mr:/.test(q.key) ? q.key : /^(yc|yl):/.test(q.key) ? 'y' : '');
+      if (!l || !fam(g) || performance.now() - l.t > 4000) return null;
+      const h = this.regions.find(q => q.key === l.key), m = 14, b = l.box;
+      return h && fam(h) === fam(g) && x > b[0] - m && x < b[2] + m && y > b[1] - m && y < b[3] + m ? h : null;
+    }
+    /* 書き終わり: 置き場所を決める
+       ・日付を囲む印(書きはじめがとなりのマスでも、囲んだ日へ)と、閉じた画面で日をまたいだ線は、専用の場所へ
+       ・ほかは、線の真ん中があるマスへ(続けて書いた字は、書きはじめたマスのまま) */
+    home(a) {
+      const g = a.g, st = a.st, R = this.regions, year = /^(yc|yl):/.test(g.key);
+      if (!g.cell && !/^(mr|yl):/.test(g.key)) return;
+      const q = bbox(st).slice(0, 4).map((v, i) => v * g.s + (i % 2 ? g.y : g.x)), w = q[2] - q[0], x = (q[0] + q[2]) / 2, y = (q[1] + q[3]) / 2, low = R.filter(c => c.at);
+      const day = g.row && R.find(c => c.cell === 'mk' && ring([q[0] - c.x, q[1] - c.y, q[2] - c.x, q[3] - c.y]));
+      const wide = g.cell === 'mk' && w > g.w * 1.25 && R.find(c => c.key === 'mz:' + g.row.slice(3));
+      const mid = !a.stuck && (g.row || year) && low.length && w <= low[0].w * 1.1 && low.find(c => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h);
+      const h = day || wide || mid || g, l = this.last;
+      if (h !== g) { a.st = carry(Object.assign({}, st), g, h); a.g = h; }
+      if (!h.cell) a.st.n = 1; // 見出しのまわりなど、マスの外に書いたもの(前の版の字と見分ける印)
+      if (day || wide) return; // 印や線のあとに書く字は、その字の場所で決める
+      const box = this.boxOf(h, a.st);
+      this.last = { key: h.key, t: performance.now(), box: a.stuck && l ? union([l.box, box]) : box };
     }
     loc(x, y, g) { return [Math.round((x - g.x) / g.s * 10) / 10, Math.round((y - g.y) / g.s * 10) / 10]; }
 
@@ -429,8 +517,10 @@ T.ink = (function () {
       this.z = this.r.width / this.page.offsetWidth || 1;
       const x = (e.clientX - this.r.left) / this.z, y = (e.clientY - this.r.top) / this.z;
       let g = this.hit(x, y), wide = g && g.wide;
-      if (!g && pen) { const el = e.target.closest('[data-ink]'); g = this.near(x, y); wide = !(g && el && el.dataset.ink === g.key); /* 月の日曜は、列が枠より左へ広い */ } // 枠の外: ペンなら一番近い枠に書く(ページのどこからでも書ける)
+      if (!g && pen) { const el = e.target.closest('[data-ink]'); g = this.near(x, y); wide = !(g && el && el.dataset.ink === (g.row || g.key)); /* 月の日曜は、列が枠より左へ広い */ } // 枠の外: ペンなら一番近い枠に書く(ページのどこからでも書ける)
       if (!g || e.target.closest('[data-nodraw]')) return; // ペンの窓の上では書かない
+      const held = this.stick(x, y, g);
+      if (held) g = held;
       const tool = this.opt.pen ? 'pen' : T.state.tool, erase = tool === 'eraser' && !this.opt.noErase;
       // ボタンの上では書かない。枠の外では、押せる字(日付・やること)もそのまま押せる。
       // ペンの消しゴムだけは別: 線に当たっていればその場で消し、当たっていなければ動かしはじめてから消す(動かさずに離せばボタン)
@@ -457,7 +547,7 @@ T.ink = (function () {
       } else {
         const c = conf(), type = c.type, st = { c: c.color, w: size('pen'), p: this.loc(x, y, g) };
         if (TAG[type]) { st.t = TAG[type]; st.o = (c.op[type] || OPACITY[type]) / 100; }
-        this.a = { id: e.pointerId, pen, g, st, type, base: { w: st.w, o: st.o }, tilt: [], prs: [] };
+        this.a = { id: e.pointerId, pen, g, st, type, stuck: !!held, base: { w: st.w, o: st.o }, tilt: [], prs: [] };
         this.begin(e);
         this.feel(e);
         this.tip();
@@ -604,6 +694,7 @@ T.ink = (function () {
         if (a.removed.length && !this.opt.noUndo) pushUndo({ t: 'erase', list: a.removed });
         if (!a.removed.length && a.locks.size && T.lasso) T.lasso.showKeys([...a.locks]); // ロックした線だけに触れた: 消えないわけが分かるように鍵を出す
       } else {
+        this.home(a);
         const k = 'ink:' + a.g.key;
         const arr = T.store.peek(k) || [];
         arr.push(a.st);
@@ -662,11 +753,9 @@ T.ink = (function () {
     const hex2 = v => Math.round(v).toString(16).padStart(2, '0');
     const tint = c => '#' + [1, 3, 5].map((i, j) => hex2(parseInt(c.slice(i, i + 2), 16) * paper[j] / 255)).join('');
     const under = [], over = [], box = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const pg of pages) for (const el of pg.querySelectorAll('[data-ink]')) {
-      const arr = T.store.peek('ink:' + el.dataset.ink);
-      if (!arr || !arr.length) continue;
-      const b = el.getBoundingClientRect(), s = b.width / z / (+el.dataset.w0 || W0), x = (b.left - r.left) / z, y = (b.top - r.top) / z + (+el.dataset.dy || 0);
-      if (!s) continue;
+    for (const pg of pages) for (const { key, x, y, s } of places(pg, r, z)) {
+      const arr = T.store.peek('ink:' + key);
+      if (!arr || !arr.length || !s) continue;
       for (const st of arr) {
         const q = bbox(st), m = (st.w || 1) * s + 2;
         const bx = [x + q[0] * s - m, y + q[1] * s - m, x + q[2] * s + m, y + q[3] * s + m];
@@ -753,7 +842,7 @@ T.ink = (function () {
   /* v0.9.22 でドットの間隔を全ページ同じにした。月の行が少し低く、日の1時間が 1.4% 低くなり、開いた画面の年は段の間が1目あく
      (old22: このとき、上の2つの記録に無い字のあった月の行の上下・日・年。H22: 前の版の月の行の高さの合計。幅 408 のとき) */
   const N22 = 'old22', H22 = { spread: 223.6, single: 410.9 };
-  const base = (kind, el, mode) => kind === 'mr' ? W0 : mode !== 'spread' ? (kind === 'tl' || kind === 'yl' ? W0 : W0 * el.offsetWidth / Math.max(1, el.offsetWidth - T.app.safeR())) : W0 * el.offsetWidth / (kind === 'tl' || kind === 'yl' ? PGW : kind === 'mm' ? MEMOW : WAS);
+  const base = (kind, el, mode, pg) => kind === 'mr' ? W0 : mode !== 'spread' ? el.getBoundingClientRect().width / ((kind === 'tl' || kind === 'yl' ? PGS : UNIT) * unitOf(pg) / UNIT) : W0 * el.offsetWidth / (kind === 'tl' || kind === 'yl' ? PGW : kind === 'mm' ? MEMOW : WAS);
   const keptYear = y => ((T.store.peek(N22) || {}).years || []).includes(String(y));
   const oldYear = y => (T.state.mode === 'spread' ? T.store.peek(YEARS) || [] : (T.store.peek(NOW) || {}).years || []).includes(String(y));
   const OLD = 'old17', OLDH = { spread: { wr: 89, mr: 315, dg: 458 }, single: { wr: 103, mr: 767, dg: 528 } }; // 前の版の高さ(幅 408 のとき)。mr は月の全部の行
@@ -805,36 +894,115 @@ T.ink = (function () {
   }
   const kept = new Map(); // いちど縮めた場所は、手帳を開いている間はそのまま(消すたびに大きさが変わらないように)
   function fit(...pages) {
-    const mode = T.state.mode, old = T.store.peek(OLD) || {}, now = (T.store.peek(NOW) || {}).mr || {}, last = T.store.peek(N22) || {}, was = OLDH[mode];
+    const mode = T.state.mode, old = T.store.peek(OLD) || {}, now = (T.store.peek(NOW) || {}).mr || {}, last = T.store.peek(N22) || {};
     for (const pg of pages) {
       const P = pg.getBoundingClientRect(), n = pg.querySelectorAll('.mg > .mr').length;
+      if (!P.width) continue;
+      if (n) moveIn(pg, n, old, now, last);
       if (P.width) for (const el of pg.querySelectorAll('.pb [data-ink]')) {
-        const key = el.dataset.ink, kind = key.slice(0, 2), b = el.getBoundingClientRect(), o = (kind === 'mr' && now[key]) || old[key] || (last.mr || {})[key], w = base(kind, el, mode), s = b.width / w;
-        let w0 = w;
+        const key = el.dataset.ink, kind = key.slice(0, 2), b = el.getBoundingClientRect(), o = (kind === 'mr' && now[key]) || old[key] || (last.mr || {})[key], like = kind === 'mr' ? mode : 'spread', was = OLDH[like], w = base(kind, el, mode, pg), s = b.width / w; // 月の行のほかは、どちらの画面でも開いた画面の決まりで合わせる
+        let w0 = w, dx = 0, dy = 0;
         if (!s) continue;
+        if (mode === 'single' && (kind === 'tl' || kind === 'yl')) { // 見出しの線と中身の左はしが、開いた画面と同じ座標になるように
+          const hd = pg.querySelector('.hd').getBoundingClientRect(), r = s / PGS;
+          dx = hd.left - 26 * r - b.left; dy = hd.bottom - 115 * r - b.top;
+          el.dataset.dx = dx.toFixed(2); el.dataset.dy = dy.toFixed(2);
+        }
         if (was[kind]) {
-          const h = b.height / s, h0 = kind === 'mr' ? (old[key] ? was.mr : now[key] ? CURH[mode] : H22[mode]) / n : was[kind];
+          const h = b.height / s, h0 = kind === 'mr' ? (old[key] ? was.mr : now[key] ? CURH[like] : H22[like]) / n : (o && o[1] > was[kind] + 8 ? OLDH.single : was)[kind]; // 前の版の開いた画面の行より下まである字は、閉じた画面(行が高かった)で書いたもの
           if (!o && kind === 'dg' && (last.dg || []).includes(key)) w0 = w * 1.012;
           else if (o && kind === 'dg') w0 = w * Math.max(1, Math.min(1.35, h0 / h));
           else if (o) { const d = Math.min(Math.min(o[1], h0) - h, o[0]); if (d > 0.5) el.dataset.dy = (-d * el.offsetWidth / w).toFixed(1); }
         }
-        const all = was[kind] && mode === 'spread' ? [] : boxes(T.store.peek('ink:' + key), T.store.peek('img:' + key)), id = mode + key, H = (P.bottom - b.top) / s;
+        const all = was[kind] && like === 'spread' ? [] : boxes(T.store.peek('ink:' + key), T.store.peek('img:' + key)), id = like + key, H = (P.bottom - b.top - dy) / s;
         if (all.length) {
-          const free = el.dataset.free !== undefined, W = (P.right - b.left) / s; // 紙の右はし(開いた画面は時計の列の下も紙。そこに書いた字も見えるので、縮めない)まで
+          const free = el.dataset.free !== undefined, W = (P.right - b.left - dx) / s; // 紙の右はし(開いた画面は時計の列の下も紙。そこに書いた字も見えるので、縮めない)まで
           const over = (a, z, lim) => z > lim + 3 && ((a + z) / 2 > lim - 4 || z - a < 60) ? z / (lim - 4) : 1; // 長い線が少し出ているだけなら、そのまま
           let f = kept.get(id) || 1;
-          for (const q of all) {
+          if (mode === 'single' && !was[kind]) for (const q of all) f = Math.max(f, over(q[1], q[3], free ? 532 : 573.9), free ? over(q[0], q[2], 512.4) : 1); // 開いた画面の紙の大きさ(縮め方を、開いた画面とそろえる)
+          for (const q of f > 1 && mode === 'single' ? [] : all) {
             if (!was[kind]) f = Math.max(f, over(q[1], q[3], H), free ? over(q[0], q[2], W) : 1);
             if (kind === 'mm' && q[2] > w + 30) f = Math.max(f, q[2] / (w - 4)); // 月のメモの列(99 → 64)から出る字は、入るように縮める
-            if (mode === 'single' && !free && kind !== 'mr' && q[2] > W + 12 && q[2] < 505) f = Math.max(f, q[2] / (W - 4)); // 505 より右は、となりのページへまたいだ線
           }
           f = Math.min(1.6, f);
           kept.set(id, f);
           if (f > 1.005) w0 *= f;
         } else kept.delete(id);
-        if (Math.abs(w0 - W0) > 0.05) el.dataset.w0 = w0.toFixed(1); else delete el.dataset.w0;
+        if (Math.abs(w0 - W0) > 0.05) el.dataset.w0 = w0.toFixed(mode === 'single' ? 3 : 1); else delete el.dataset.w0;
       }
+      if (n) fitCells(pg, n, mode);
+      if (mode === 'spread' && pg.querySelector('.ym[data-cell]')) moveInYear(pg);
     }
+  }
+  // 月のマスの大きさ(開いた画面・閉じた画面の px)。n: その月の週の数
+  const tall = n => [Math.ceil(35 / n) * GO, Math.floor(30 / n) * GC];
+  // 閉じた画面: 開いた画面で書いた字を、日のマスに入るだけ縮める。写真がかかっている日は、写真とずれないように列の幅に合わせる
+  function fitCells(pg, n, mode) {
+    const [Ho, Hc] = tall(n);
+    for (const el of pg.querySelectorAll('.mg > .mr')) {
+      const key = el.dataset.ink, line = (T.store.peek('ink:mz:' + key.slice(3)) || []).map(bbox)[0], W = el.getBoundingClientRect().width / 7;
+      if (mode === 'spread') { if (line) { const y = (line[1] + line[3]) / 2; el.dataset.dz = (y * CROW / W0 * Ho / Hc - y * OROW / W0).toFixed(1); } continue; }
+      const pics = T.store.peek('img:' + key) || [], least = W * 7 / OROW, r = unitOf(pg) / UNIT, tr = el.getBoundingClientRect().height / Ho, tall1 = el.getBoundingClientRect().height;
+      el.querySelectorAll(':scope > [data-cell]').forEach((c, i) => {
+        const arr = T.store.peek('ink:mc:' + c.dataset.cell);
+        if (!arr || !arr.length) return;
+        const [x0, y0, x1, y1] = union(boxes(arr)).map(v => v * UNIT);
+        let q = r, dy = 0;
+        if (pics.some(p => p.x < W0 / 7 * (i + 1) && p.x + p.w > W0 / 7 * i)) q = least;
+        else {
+          if (x1 * q > W - 1) q = Math.max(least, (W - 1) / x1);
+          if (x0 < (i ? -10 : -26)) q = least;
+          if (y1 * q > tall1 - 1) q = Math.min(q, Math.max(Math.min(tr, r), (tall1 - 1) / y1));
+          if (q < tr) dy = Math.max(0, (y0 + y1) / 2 * (tr - q));
+        }
+        c.dataset.q = (q / r).toFixed(4); c.dataset.dy = dy.toFixed(1);
+      });
+    }
+  }
+  /* 前の版の月の字(行ごと)を、日のマスへ移す。開いた画面での見え方は変えない。元の字は old24:<場所> に残す
+     ・開いた画面で次の週にはみ出していて、閉じた画面ではマスに収まる字は、閉じた画面で書いたものとして扱う
+     ・見出しのまわりに書いたもの(1週目の線より上)は、行に残す */
+  function moveIn(pg, n, old, now, last) {
+    const [Ho, Hc] = tall(n), so = OROW / W0, sc = CROW / W0, cw = OROW / 7, uc = UNIT * GC / GO;
+    for (const el of pg.querySelectorAll('.mg > .mr')) {
+      const key = el.dataset.ink, w = key.slice(3), arr = T.store.peek('ink:' + key), days = [0, 1, 2, 3, 4, 5, 6].map(i => T.addDays(w, i));
+      if (!arr || !arr.some(st => !st.n) || days.some(d => !T.store.peek('ink:mc:' + d) || !T.store.peek('ink:mk:' + d))) continue;
+      const o = now[key] || old[key] || (last.mr || {})[key], lift = (m, H, s) => { const d = o ? Math.min(Math.min(o[1], (old[key] ? OLDH[m].mr : now[key] ? CURH[m] : H22[m]) / n) - H / s, o[0]) : 0; return d > 0.5 ? -d * s : 0; };
+      const up = lift('spread', Ho, so), upc = lift('single', Hc, sc); // 前の版の高い行に書いた字を、上へ寄せていた分(開いた画面・閉じた画面)
+      const sts = arr.filter(st => !st.n && st.p && st.p.length), bs = sts.map(st => bbox(st).map((v, i) => v * so + (i % 2 ? up : 0))), gone = new Set(), put = new Set();
+      const send = (st, kind, col, s, y) => {
+        const k = 'ink:' + kind + ':' + days[Math.max(0, Math.min(6, col))], c = Math.max(0, Math.min(6, col));
+        T.store.peek(k).push(carry(Object.assign({}, st), { s, x: -c * W0 / 7 * s, y }, { s: kind === 'mk' && s === sc ? uc : UNIT, x: 0, y: 0 }));
+        gone.add(st); put.add(k);
+      };
+      for (const g of bunch(bs, 10)) {
+        const b = union(g.map(i => bs[i])), y = (b[1] + b[3]) / 2, x = b[2] - b[0] <= cw * 1.1 ? (b[0] + b[2]) / 2 : b[0] + cw * 0.15, col = Math.floor(x / cw);
+        if (y < 0) continue;
+        const shut = y > Ho + 2 && Math.max(...g.map(i => bbox(sts[i])[3])) * sc + upc <= Hc + 8; // 閉じた画面で書いた字
+        for (const i of g) {
+          const st = sts[i], q = bbox(st), at = Math.floor((q[0] + q[2]) / 2 / (W0 / 7)), rel = (s, dy) => q.map((v, j) => v * s - (j % 2 ? -dy : at * W0 / 7 * s)), a = rel(so, up), c = rel(sc, 0);
+          const off = (e, x1, y1) => Math.hypot((e[0] + e[2]) / 2 - x1, (e[1] + e[3]) / 2 - y1);
+          if (ring(a) && off(a, 12, 15) < 9) send(st, 'mk', at, so, up);
+          else if (!up && !upc && ring(c) && off(c, 10, 15) < 7 && c[3] - c[1] > 14) send(st, 'mk', at, sc, 0);
+          else if (shut) send(st, 'mk', col, sc, upc);
+          else send(st, 'mc', col, so, up);
+        }
+      }
+      T.store.set('old24:ink:' + key, JSON.parse(JSON.stringify(arr)));
+      T.store.set('ink:' + key, arr.filter(st => !gone.has(st)).map(st => Object.assign(st, { n: 1 })));
+      for (const k of put) T.store.set(k, T.store.peek(k));
+    }
+  }
+  // 前の版の年の字(ページごと)を、月のマスへ移す。開いた画面を見たときに、見え方を変えずに移す
+  function moveInYear(pg) {
+    const R = places(pg, pg.getBoundingClientRect(), 1), g = R.find(q => q.key.startsWith('yl:')), cells = R.filter(q => q.cell === 'yc'), arr = g && T.store.peek('ink:' + g.key);
+    if (!arr || !arr.some(st => !st.n) || cells.some(c => !T.store.peek('ink:' + c.key))) return;
+    const sts = arr.filter(st => !st.n && st.p && st.p.length), gone = new Set(), put = new Set();
+    const to = homes(sts.map(st => bbox(st).map((v, i) => v * g.s + (i % 2 ? g.y : g.x))), cells.map(c => ({ key: c.key, x0: c.x, y0: c.y, x1: c.x + c.w, y1: c.y + c.h })), 1);
+    sts.forEach((st, i) => { const c = to[i] && cells.find(q => q.key === to[i]); if (!c) return; const k = 'ink:' + c.key; T.store.peek(k).push(carry(Object.assign({}, st), g, c)); gone.add(st); put.add(k); });
+    T.store.set('old24:ink:' + g.key, JSON.parse(JSON.stringify(arr)));
+    T.store.set('ink:' + g.key, arr.filter(st => !gone.has(st)).map(st => Object.assign(st, { n: 1 })));
+    for (const k of put) T.store.set(k, T.store.peek(k));
   }
   const pageLayers = () => [...layers].filter(l => { if (!l.isPage()) return false; const r = l.page.getBoundingClientRect(); return r.width > 0 && r.right > 1 && r.left < innerWidth - 1; });
   const dropFinger = () => layers.forEach(l => l.dropFinger());
@@ -859,5 +1027,5 @@ T.ink = (function () {
     return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"${st.o !== undefined ? ` stroke-opacity="${st.o}"` : ''}/>`).join('')}</svg>`;
   }
 
-  return { Layer, markOld, oldYear, keptYear, fit, undo, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut, _ahead: ahead };
+  return { Layer, forPics, homes, markOld, oldYear, keptYear, fit, undo, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut, _ahead: ahead };
 })();

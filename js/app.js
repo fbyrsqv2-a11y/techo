@@ -362,7 +362,7 @@
     if (V.full) S.side = 'L';
     S.memo = Math.max(0, Math.min(S.memo, T.data.memos.length - 1));
     const keys = V.keys();
-    await Promise.all(keys.map(k => T.store.get('ink:' + k, [])).concat(T.pics.preload(keys)));
+    await Promise.all(keys.map(k => T.store.get('ink:' + k, [])).concat(T.pics.preload(T.ink.forPics(keys))));
     if (my !== tok) return;
     const sig = S.view + '|' + keys.join(',');
     if (sig !== lastKeys) { T.ink.clearUndo(); T.pics.purge(); lastKeys = sig; setZoom(1, 0, 0); } // ほかのページへ行ったら拡大を戻す
@@ -1082,9 +1082,9 @@
     const to = target(dir);
     if (!to) return null;
     const keys = as(to, () => T.views[S.view].keys());
-    const loaded = keys.every(k => T.store.peek('ink:' + k) !== undefined && T.store.peek('img:' + k) !== undefined);
-    if (!loaded) await Promise.all(keys.map(k => T.store.get('ink:' + k, [])).concat(T.pics.preload(keys)));
-    await T.pics.warm(keys);
+    const ks = T.ink.forPics(keys), loaded = keys.every(k => T.store.peek('ink:' + k) !== undefined) && ks.every(k => T.store.peek('img:' + k) !== undefined);
+    if (!loaded) await Promise.all(keys.map(k => T.store.get('ink:' + k, [])).concat(T.pics.preload(ks)));
+    await T.pics.warm(ks);
     if (JSON.stringify(to) !== JSON.stringify(target(dir))) return null; // 待つ間に画面が変わった
     const st = as(to, () => [S.mode, S.view, S.date, S.side, S.memo]);
     const sig = JSON.stringify([st, devicePixelRatio, pgL.offsetWidth, pgL.offsetHeight, T.today(), T.google.label().txt, keys, ['items', 'events', 'memos', 'npages', 'gcal'].concat(...keys.map(k => ['ink:' + k, 'img:' + k])).map(T.store.ver)]);

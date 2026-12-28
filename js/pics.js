@@ -47,7 +47,7 @@ T.pics = (function () {
   // 場所の中での位置(margin-top の % は幅に対する割合なので、縦も幅を基準にできる)
   function put(d, p, el) {
     d.style.top = (el.dataset.dy || 0) + 'px';
-    d.style.left = pct(p.x, el);
+    d.style.left = el.dataset.dx ? `calc(${pct(p.x, el)} + ${el.dataset.dx}px)` : pct(p.x, el);
     d.style.marginTop = pct(p.y, el);
     d.style.width = pct(p.w, el);
     d.style.aspectRatio = `${p.w} / ${p.h}`;
@@ -135,7 +135,7 @@ T.pics = (function () {
       // 大きい場所(メモ欄)は幅の半分ほど、小さい場所(週の行など)は高さに合わせる
       const w = Math.max(MIN_W, Math.min(W * 0.56, (H - 8) * ratio)), h = w / ratio;
       let x, y;
-      if (at) { x = (at[0] - r.left) / s - w / 2 + n * 12; y = (at[1] - r.top) / s - (+cur.dataset.dy || 0) / cur.offsetWidth * W - h / 2 + n * 12; }
+      if (at) { x = (at[0] - r.left) / s - (+cur.dataset.dx || 0) / cur.offsetWidth * W - w / 2 + n * 12; y = (at[1] - r.top) / s - (+cur.dataset.dy || 0) / cur.offsetWidth * W - h / 2 + n * 12; }
       else { const k = list(key).length + n; x = W * 0.04 + k * 12; y = W * 0.05 + k * 12; }
       const p = { id: T.uid(), x: r1(clamp(x, 0, W - w)), y: r1(clamp(y, 0, H - h)), w: r1(w), h: r1(h) };
       T.store.set('pic:' + p.id, src.url);

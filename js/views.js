@@ -136,12 +136,12 @@
       const k = cls(it), mark = it.kind === 'task' && it.important && !it.done ? '! ' : '';
       h += it.ink ? `<span class="ch ink${k}">${T.ink.svg(it.ink, 12)}</span>` : `<span class="ch${k}">${mark}${esc(it.title)}</span>`;
     }
-    return `<div class="mc${d.slice(0, 7) !== m ? ' mo' : ''}" data-act="day" data-d="${d}"><span class="mn${red ? ' red' : ''}">${num}${hol ? `<span class="hn">${hol}</span>` : ''}</span>${h}<span class="cm mono" hidden></span></div>`;
+    return `<div class="mc${d.slice(0, 7) !== m ? ' mo' : ''}" data-act="day" data-d="${d}" data-cell="${d}"><span class="mn${red ? ' red' : ''}">${num}${hol ? `<span class="hn">${hol}</span>` : ''}</span>${h}<span class="cm mono" hidden></span></div>`;
   }
   // 月は見開き全体(閉じた画面も1ページ)がカレンダー。メモのページはない(週・日だけ)
   const month = {
     full: true,
-    keys() { return monthWeeks().map(w => 'mr:' + w).concat('mm:' + T.state.date.slice(0, 7)); },
+    keys() { return monthWeeks().flatMap(w => ['mr:' + w, 'mz:' + w].concat(...[0, 1, 2, 3, 4, 5, 6].map(i => ['mc:' + T.addDays(w, i), 'mk:' + T.addDays(w, i)]))).concat('mm:' + T.state.date.slice(0, 7)); },
     left(c) {
       const ms = T.monthStart(T.state.date), A = T.parse(ms), m = ms.slice(0, 7), ws = monthWeeks();
       // 表の高さ(ドットの目の数)。閉じた画面は時計の下から始めるので 30目、開いた画面は 35目か 36目(ドットの間隔はどちらもほかのページと同じ)
@@ -245,7 +245,7 @@
   /* ---------- 年 ---------- */
   // 12か月のカレンダー。日を押すとその日、月の見出しを押すとその月の画面へ。右ページは「この年のメモ」
   const year = {
-    keys() { return [pkey('ny:' + T.state.date.slice(0, 4)), 'yl:' + T.state.date.slice(0, 4)]; },
+    keys() { const y = T.state.date.slice(0, 4); return [pkey('ny:' + y), 'yl:' + y].concat(T.MON.map((m, i) => `yc:${y}-${pad(i + 1)}`)); },
     left(c) {
       const y = +T.state.date.slice(0, 4), tm = c.today.slice(0, 4) === String(y) ? +c.today.slice(5, 7) - 1 : -1;
       const wd = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x, i) => `<i${i === 0 ? ' class="red"' : ''}>${x}</i>`).join('');
@@ -259,7 +259,7 @@
           const red = T.dow(d) === 0 || !!T.holiday(d);
           cells += `<span class="mono${red ? ' red' : ''}${d === c.today ? ' now' : ''}" data-act="day" data-d="${d}">${+d.slice(8)}</span>`;
         }
-        g += `<div class="ym${m === tm ? ' cur' : ''}"><button class="ymh" data-act="ymonth" data-y="${y}" data-m="${m}" aria-label="${y}年${m + 1}月の月の画面"><b class="mono">${m + 1}</b><span class="mono">${T.MON[m]}</span></button>` +
+        g += `<div class="ym${m === tm ? ' cur' : ''}" data-cell="${first.slice(0, 7)}"><button class="ymh" data-act="ymonth" data-y="${y}" data-m="${m}" aria-label="${y}年${m + 1}月の月の画面"><b class="mono">${m + 1}</b><span class="mono">${T.MON[m]}</span></button>` +
           `<div class="ywd mono">${wd}</div><div class="ydays">${cells}</div></div>`;
       }
       return `<div class="pgink" data-ink="yl:${y}"></div>` +

@@ -689,7 +689,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .single .tt.on::before { left: 0; width: 4.5px; height: 4.5px; margin-top: -2.2px; } .single .ttabs { left: 11px; gap: 0; } .single .npa { padding: 0 4px; }
 /* 週の行: --n = 行の高さ(目の数)。字の下の線を、曜日は1目め・日付は4目めに乗せる。予定は3行で、3行目が日付と同じ高さ */
 .row { padding: 0; gap: 0; --lh: calc(var(--g, 16px) * 1.4); }
-.row .dl { position: relative; width: 46px; margin-right: calc(var(--gx, 16px) * 5 - 46px); padding: 0; gap: 0; } /* 押せる幅(ペンで書けない所)は前と同じ 46px */
+.row .dl { position: relative; width: 46px; margin-right: calc(var(--gx, 16px) * var(--dc, 5) - 46px); padding: 0; gap: 0; } /* 押せる幅(ペンで書けない所)は前と同じ 46px */
 .row .dw, .row .dn { position: absolute; left: 0; line-height: 0; white-space: nowrap; }
 .row .dw { top: calc(var(--g, 16px) - .4em - .5px); } .row .dn { top: calc(var(--g, 16px) * 4 - .4em); }
 .row .items { gap: 0; margin-top: calc(var(--g, 16px) * 1.2 - var(--lh) / 2 - 5.4px); }
@@ -750,7 +750,7 @@ svg[viewBox="0 0 24 24"] { stroke-width: 1.25; }
 .spread.full .pg.L::after { width: 1.34px; left: calc(50% - .67px); }
 .sg .evm { display: block; margin: 0 auto; }
 /* 週: 予定もやることも、文字の始まりは左から8目め(ドットの列)。時刻はその手前の決まった幅に入る。終日は時刻のところを空ける */
-.row { --tm: calc(var(--gx, 16px) * 5 - 30px); }
+.single .row { --dc: 6; } .row { --tm: calc(var(--gx, 16px) * 5 - 30px); }
 .row .it .tm { width: var(--tm); position: relative; top: -1px; } .row .sg .evm { position: relative; top: -1px; } /* 時刻と印の上下の真ん中を、予定の名前にそろえる */
 .eb .evm { margin-right: 3px; vertical-align: -.02em; } .eb.one .evm { --ms: 9px; }
 .row .it > .sg + .tw { margin-left: calc(var(--tm) + 8px); }

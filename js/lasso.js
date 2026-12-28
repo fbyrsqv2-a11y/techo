@@ -32,7 +32,7 @@ T.lasso = (function () {
       for (const g of l.regions) {
         if (m.has(g.key)) continue;
         const ox = r.left + g.x * z, oy = r.top + g.y * z;
-        m.set(g.key, { l, ox, oy, k: g.s * z, x0: ox, y0: oy, x1: ox + g.w * z, y1: oy + g.h * z, wide: g.wide, pr: r });
+        m.set(g.key, { l, ox, oy, k: g.s * z, x0: ox, y0: oy, x1: ox + g.w * z, y1: oy + g.h * z, wide: g.wide, cell: g.cell, at: g.at, row: g.row, pr: r });
       }
     }
     return m;
@@ -40,7 +40,9 @@ T.lasso = (function () {
   const zoomNow = () => { const l = T.ink.pageLayers()[0]; if (!l) return 1; const r = l.page.getBoundingClientRect(); return r.width / (l.page.offsetWidth || 1) || 1; };
 
   // 置いた先の書く場所: 点を含む場所(ページ全体の枠より、小さい枠を先に)。なければ、点のあるページで一番近い場所
-  function regionAt(R, x, y) {
+  // 月の日・年の月のマスは homesOf が決めるので、ここでは除く
+  function regionAt(R0, x, y) {
+    const R = [...R0].filter(([, g]) => !g.cell);
     let best = null, ba = Infinity;
     for (const [key, g] of R) {
       if (x >= g.x0 && x <= g.x1 && y >= g.y0 && y <= g.y1) { const a = (g.x1 - g.x0) * (g.y1 - g.y0) * (g.wide ? 1e6 : 1); if (a < ba) { ba = a; best = key; } }
@@ -55,6 +57,12 @@ T.lasso = (function () {
     if (best) return best;
     for (const [key, g] of R) { const dx = Math.max(g.x0 - x, 0, x - g.x1), dy = Math.max(g.y0 - y, 0, y - g.y1), d = dx * dx + dy * dy; if (d < bd) { bd = d; best = key; } }
     return best;
+  }
+
+  // 線の置き場所: 月は日のマス、年は月のマス。まとまった字は同じマスへ。マスの外なら null
+  function homesOf(R, bs) {
+    const cells = [...R].filter(([, g]) => g.at).map(([key, g]) => ({ key, row: g.row, x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1 }));
+    return T.ink.homes(bs, cells, zoomNow());
   }
 
   // 1つのものの、画面の上の外形 [x0, y0, x1, y1]
@@ -305,12 +313,12 @@ T.lasso = (function () {
   }
   // 置いた先の書く場所に付けかえる(ものの真ん中がある場所)。変えた場所の一覧を返す
   function rehome(R) {
-    const keys = { ink: new Set(), img: new Set() };
+    const keys = { ink: new Set(), img: new Set() }, inks = sel.items.filter(it => it.kind === 'ink' && R.get(it.key)), hs = homesOf(R, inks.map(it => bounds(it, R)));
     for (const it of sel.items) {
       const kind = it.kind;
       keys[kind].add(it.key);
       const b = bounds(it, R); if (!b) continue;
-      const to = regionAt(R, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+      const to = (kind === 'ink' && hs[inks.indexOf(it)]) || regionAt(R, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
       if (!to || to === it.key) continue;
       const g = R.get(it.key), h = R.get(to), f = g.k / h.k;
       const from = (kind === 'ink' ? peekInk : peekImg)(it.key) || [];
@@ -403,6 +411,7 @@ T.lasso = (function () {
   function paste(px, py) {
     if (!clip) return;
     const R = regs(), z = zoomNow(), s = snapshot(R), keys = { ink: new Set(), img: new Set() }, items = [];
+    const inks = clip.items.filter(c => c.kind === 'ink'), hs = homesOf(R, inks.map(c => { let b = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < c.o.p.length; i += 2) { const x = px + c.o.p[i] * z, y = py + c.o.p[i + 1] * z; b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; } return b; }));
     for (const c of clip.items) {
       const o = clone(c.o);
       let cx, cy;
@@ -411,7 +420,7 @@ T.lasso = (function () {
         for (let i = 0; i < o.p.length; i += 2) { const x = px + o.p[i] * z, y = py + o.p[i + 1] * z; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
         cx = (x0 + x1) / 2; cy = (y0 + y1) / 2;
       } else { cx = px + (o.x + o.w / 2) * z; cy = py + (o.y + o.h / 2) * z; }
-      const key = regionAt(R, cx, cy); if (!key) continue;
+      const key = (c.kind === 'ink' && hs[inks.indexOf(c)]) || regionAt(R, cx, cy); if (!key) continue;
       const g = R.get(key);
       if (c.kind === 'ink') {
         for (let i = 0; i < o.p.length; i += 2) { o.p[i] = r2((px + o.p[i] * z - g.ox) / g.k); o.p[i + 1] = r2((py + o.p[i + 1] * z - g.oy) / g.k); }
