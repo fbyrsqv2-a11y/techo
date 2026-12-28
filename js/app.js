@@ -29,17 +29,27 @@
     async setCoverImage(url) { T.store.set('coverImg', url || undefined); await useCoverImage(url); },
     bandColor() { return T.store.peek('bandColor') || ''; },
     setBandColor(c) { T.store.set('bandColor', c || undefined); useBand(c); },
+    // 表紙のタイトル。入れたことがなければ undefined(決まった字のまま)、空にしたら ''(字なし)
+    coverTitle() { return T.store.peek('coverTitle'); },
+    setCoverTitle(s) { T.store.set('coverTitle', s); useCoverTitle(); },
+    coverLook(k) { return T.store.peek('cover' + k) || ''; }, // k: 'Ink' 画像の上の字の色('' 白・'k' 黒) / 'Place' 場所('' 上・'B' 真ん中・'C' 下) / 'Face' 書体(FACES の印) / 'Size' 大きさ(px。'' = 場所ごとの決まった大きさ)
+    setCoverLook(k, v) { T.store.set('cover' + k, v || undefined); useCoverTitle(); },
+    coverSize: () => T.app.coverLook('Size') || PLACE_SIZE[T.app.coverLook('Place')] || 23,
+    coverFaces: () => FACES.map(f => f.slice(0, 2)),
+    miniCover,
     setCover(on) { try { if (on) localStorage.removeItem(COVER); else localStorage.setItem(COVER, 'off'); } catch (e) { /* 保存できなくても動く */ } }
   };
 
   // 表紙: アプリを開いたときに出す。タップか、指で左へめくると開く(表表紙が背を軸にめくれる)
   let coverImg = null; // 表紙の画像 { url, im }
+  let coverHtml = ['', '']; // 背と表の中身(設定の中の見本に使う)
   let coverMoves = false; // 表紙が動いている間(重い仕事を待たせる)
   let booted;
   const ready = new Promise(res => { booted = res; }); // 手帳のページが描けた
   function setupCover() {
     const cv = document.getElementById('cover');
     if (!cv) return;
+    coverHtml = ['.spine', '.front .fr'].map(s => cv.querySelector(s).innerHTML.replace(/2026/g, T.today().slice(0, 4)));
     if (!T.app.coverOn()) { cv.remove(); return; }
     const y = T.today().slice(0, 4);
     cv.querySelectorAll('.cv-y, .cv-y2').forEach(e => { e.textContent = y; });
@@ -184,8 +194,11 @@
   }
   // 写真の置き場所(見開きの全体 + 左右と下の側面 を、すき間なくおおう)。x, y, w, h は全体の左上から
   function coverBox() {
-    const cv = document.getElementById('cover'), g = s => cv.querySelector(s), fw = g('.front .fr').offsetWidth, sw = g('.spine').offsetWidth;
-    const t = parseFloat(getComputedStyle(cv).getPropertyValue('--t')) || 0, W = fw * 2 + sw + t * 2, H = cv.offsetHeight, { im } = coverImg;
+    const cv = document.getElementById('cover'), g = s => cv.querySelector(s);
+    return imageBox(g('.front .fr').offsetWidth, g('.spine').offsetWidth, parseFloat(getComputedStyle(cv).getPropertyValue('--t')) || 0, cv.offsetHeight);
+  }
+  function imageBox(fw, sw, t, H) {
+    const W = fw * 2 + sw + t * 2, { im } = coverImg;
     const k = Math.max(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
     return { W, H, w, h, x: (W - w) / 2, y: (H - h) / 2, t, fw, sw };
   }
@@ -195,6 +208,7 @@
     if (!cv) return;
     const parts = [cv.querySelector('.back'), cv.querySelector('.spine'), cv.querySelector('.front .fr')];
     cv.classList.toggle('img', !!coverImg);
+    useCoverTitle();
     drawEdges();
     const sides = [...cv.querySelectorAll('.side')];
     if (!coverImg) { parts.concat(sides).forEach(e => { e.style.backgroundImage = e.style.backgroundSize = e.style.backgroundPosition = ''; }); return; }
@@ -219,6 +233,96 @@
     if (!cv) return;
     cv.classList.toggle('noband', c === 'none');
     cv.style.setProperty('--band', c && c !== 'none' ? c : '');
+  }
+  // ---- 表紙のタイトル ----
+  // 書体: [保存する印, 名前, font-family, Google Fonts の名前]。選んだものだけ読み込む(タイトルの字は送らない)
+  const FACES = [
+    ['', '標準', ''],
+    ['jost', 'モダン', "'Jost', 'Zen Kaku Gothic New'", 'Jost:wght@300;400&family=Zen+Kaku+Gothic+New:wght@300;400'],
+    ['mincho', '明朝', "'Shippori Mincho'", 'Shippori+Mincho'],
+    ['maru', '丸ゴ', "'Zen Maru Gothic'", 'Zen+Maru+Gothic:wght@300;400'],
+    ['klee', '手書き', "'Klee One'", 'Klee+One'],
+    ['code', '等幅', "'M PLUS 1 Code'", 'M+PLUS+1+Code:wght@300;400'],
+    ['fude', '筆', "'Yuji Syuku'", 'Yuji+Syuku']
+  ];
+  const PLACE_SIZE = { '': 23, B: 28, C: 54 }; // 場所を選んだときの大きさ
+  const faceCss = {}; // 書体ごとの読み込み
+  let faceOn = null; // もう届いている書体
+  function loadFace([k, , , g]) {
+    return faceCss[k] = faceCss[k] || (g ? new Promise(res => {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = `https://fonts.googleapis.com/css2?family=${g}&display=swap`;
+      l.onload = res;
+      l.onerror = () => { l.remove(); delete faceCss[k]; res(); }; // つながらないときは標準の書体で出し、次にまた試す
+      document.head.append(l);
+    }) : Promise.resolve());
+  }
+  let titleRun = 0;
+  // 表紙(と設定の中の見本)に、タイトルを今の設定で出す
+  function useCoverTitle() {
+    const s = T.app.coverTitle(), look = T.app.coverLook, face = FACES.find(f => f[0] === look('Face')) || FACES[0], all = [...document.querySelectorAll('.cover')], run = ++titleRun;
+    const show = () => {
+      if (run !== titleRun) return;
+      all.forEach(cv => { fitCoverTitle(cv); cv.classList.remove('wait'); });
+      const o = document.querySelector('.szr output'), n = all.length && all[all.length - 1].querySelector('.cv-n'); // 設定に、いま出ている大きさ(入りきらないときは小さくなる)
+      if (o && n) o.textContent = s && n.offsetHeight ? Math.round(parseFloat(getComputedStyle(n).fontSize)) : T.app.coverSize();
+    };
+    all.forEach(cv => {
+      cv.classList.toggle('named', s !== undefined);
+      cv.classList.toggle('wait', !!s && faceOn !== face[0]);
+      cv.dataset.tp = look('Place');
+      cv.style.setProperty('--tc', coverImg && look('Ink') === 'k' ? '#1B1B1B' : ''); // 黒い布の上は、いつも白
+      cv.style.setProperty('--tf', face[2]);
+      cv.querySelector('.sp-n').textContent = s || '';
+      cv.querySelector('.cv-n').replaceChildren(...titleParts(s || ''));
+    });
+    if (!s || faceOn === face[0]) show();
+    if (!s) return;
+    const slow = setTimeout(show, 1500); // 書体が届かなくても、字は出す
+    loadFace(face).then(() => Promise.all([300, 400].map(w => document.fonts.load(`${w} 20px ${face[2] || "'Barlow Condensed', 'IBM Plex Sans JP'"}`, s)))).then(() => { faceOn = face[0]; }, () => 0).then(() => { clearTimeout(slow); show(); });
+  }
+  // 空けた所で折る。入りきらないときは言葉の区切りで(助詞は前の言葉に付ける)
+  function titleParts(s) {
+    const seg = window.Intl && Intl.Segmenter && new Intl.Segmenter('ja', { granularity: 'word' }), span = () => document.createElement('span');
+    return s.split(/[ \u3000]+/).filter(Boolean).flatMap(w => {
+      const box = span(), p = [];
+      (seg ? [...seg.segment(w)].map(x => x.segment) : [w]).forEach(x => { if (p.length && /^[ぁ-ゖー、。・!?！？)）」』】]+$/.test(x)) p[p.length - 1] += x; else p.push(x); });
+      p.forEach((x, i) => { const e = span(); e.textContent = x; box.append(...(i ? [document.createElement('wbr')] : []), e); });
+      return [box, ' '];
+    });
+  }
+  // 大きさ f に合う、太さ・行の高さ・字間・背の字の大きさ(小さい字は太め・ゆったり、大きい字は細め・詰める)
+  function titleType(f) {
+    const mix = (a, b, x, y) => x + (y - x) * Math.min(1, Math.max(0, (f - a) / (b - a)));
+    return { '--fs': f + 'px', '--fw': f < 26 ? 400 : 300, '--lh': mix(28, 54, 1.4, 1.16), '--ls': (f < 28 ? mix(23, 28, .08, .1) : mix(28, 54, .1, .01)) + 'em' };
+  }
+  // 長いタイトルは、3行に収まるまで小さく。背の字は、表の大きさに少しだけ合わせる
+  function fitCoverTitle(cv) {
+    const n = cv.querySelector('.cv-n'), wide = () => n.scrollWidth > n.clientWidth + 1;
+    if (!n.offsetHeight) return;
+    n.classList.remove('brk');
+    const want = T.app.coverSize(), type = f => { for (const [k, v] of Object.entries(titleType(f))) n.style.setProperty(k, v); };
+    let f;
+    const fit = low => { for (type(f = want); f > low && (wide() || n.offsetHeight > parseFloat(getComputedStyle(n).lineHeight) * 3.2); type(f)) f--; };
+    fit(14);
+    if (f < 18 && f < want) { n.classList.add('brk'); fit(14); } // 切れ目のない長い単語は、小さくしすぎずに途中で折る
+    const b = cv.querySelector('.sp-n'), max = b.parentNode.offsetHeight - 124; // 上下に 62px ずつ
+    let k = f < 23 ? 12 - (23 - f) / 4.5 : 12 + Math.max(0, f - 28) / 13; // 14 → 10、23・28 → 12、54 → 14、80 → 16
+    for (b.style.setProperty('--sf', k + 'px'); k > 8 && b.offsetHeight > max; b.style.setProperty('--sf', k + 'px')) k -= .5;
+  }
+  // 設定の中の見本: 背と表を、いまの画面の大きさで作って縮める
+  function miniCover(el) {
+    const op = S.mode === 'spread', t = 5, sw = op ? 34 : 14, W = app.offsetWidth, H = app.offsetHeight, fw = op ? (W - t * 2 - sw) / 2 : W - t - sw, k = 200 / (H - t);
+    el.className = 'cvmini cover' + (coverImg ? ' img' : '') + (T.app.bandColor() === 'none' ? ' noband' : '');
+    const c = T.app.bandColor();
+    el.style.cssText = `width:${(sw + fw) * k}px;height:200px;${c && c !== 'none' ? `--band:${c};` : ''}`;
+    el.innerHTML = `<div class="cvm" style="width:${sw + fw}px;height:${H - t}px;transform:scale(${k})"><div class="cvp spine">${coverHtml[0]}</div><div class="cvp front"><div class="face fr">${coverHtml[1]}</div></div></div>`;
+    if (coverImg) {
+      const b = imageBox(fw, sw, t, H);
+      [['.spine', t + fw], ['.fr', t + fw + sw]].forEach(([s, x]) => Object.assign(el.querySelector(s).style, { backgroundImage: `url("${coverImg.url}")`, backgroundSize: `${b.w}px ${b.h}px`, backgroundPosition: `${b.x - x}px ${b.y}px` }));
+    }
+    useCoverTitle();
   }
   function useCoverImage(url) {
     if (!url) { coverImg = null; placeCoverImage(); return Promise.resolve(); }
@@ -390,23 +494,24 @@
     // 列は、線の左のはしから右のはしまで(画面の左右両端と、折り目の上には置かない)
     const cp = getComputedStyle(pb), xa = x0 - Math.floor((x0 - parseFloat(cp.paddingLeft) + 1) / gx) * gx, xb = xa + Math.floor((W - parseFloat(cp.paddingRight) - xa + 1) / gx) * gx, xm = S.mode === 'spread' && mr ? xa + Math.round((W / 2 - xa) / gx) * gx : 0;
     const seg = (a, b, y) => `M${a.toFixed(3)} ${y.toFixed(3)}H${(b + 0.5).toFixed(3)}`;
-    let d = '';
+    const rows = [];
     for (let n = Math.ceil(-A0 / g) - 1; ; n++) {
       const y = snap(Y(n) - lw / 2) + lw / 2;
       if (y > H) break;
-      if (y >= 0) d += xm ? seg(xa, xm - gx, y) + seg(xm + gx, xb, y) : seg(xa, xb, y);
+      if (y >= 0) rows.push(xm ? seg(xa, xm - gx, y) + seg(xm + gx, xb, y) : seg(xa, xb, y));
     }
     let s = pg.querySelector(':scope > .dg');
     if (!s) {
       s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       s.setAttribute('class', 'dg');
       s.setAttribute('aria-hidden', 'true');
-      s.append(document.createElementNS('http://www.w3.org/2000/svg', 'path'));
       pg.prepend(s);
     }
-    const p = s.firstChild;
-    if (p.getAttribute('d') !== d) p.setAttribute('d', d);
-    p.setAttribute('stroke-dasharray', `0.01 ${(gx - 0.01).toFixed(4)}`);
+    // 1行を1つの図形にする。Safari は、図形を囲む四角が少しでもかかると、その図形の点を全部描きなおす。ページで1つの図形だと、ペンが動くたびに1300〜1500 点を毎回描くことになる(2026-12-28)
+    while (s.childNodes.length > rows.length) s.lastChild.remove();
+    while (s.childNodes.length < rows.length) s.append(document.createElementNS('http://www.w3.org/2000/svg', 'path'));
+    rows.forEach((d, i) => { const p = s.childNodes[i]; if (p.getAttribute('d') !== d) p.setAttribute('d', d); });
+    s.setAttribute('stroke-dasharray', `0.01 ${(gx - 0.01).toFixed(4)}`);
   }
 
   // 行やマスに入りきらない分は隠して「+n」を出す
@@ -1203,6 +1308,8 @@
     await T.store.init();
     await T.data.load();
     await T.google.load();
+    await Promise.all(['Title', 'Ink', 'Place', 'Face', 'Size'].map(k => T.store.get('cover' + k)));
+    useCoverTitle();
     useCoverImage(await T.store.get('coverImg', ''));
     useBand(await T.store.get('bandColor', ''));
     await T.ink.markOld();

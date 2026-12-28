@@ -144,6 +144,8 @@
     keys() { return monthWeeks().map(w => 'mr:' + w).concat('mm:' + T.state.date.slice(0, 7)); },
     left(c) {
       const ms = T.monthStart(T.state.date), A = T.parse(ms), m = ms.slice(0, 7), ws = monthWeeks();
+      // 表の高さ(ドットの目の数)。閉じた画面は時計の下から始めるので 30目、開いた画面は 35目か 36目(ドットの間隔はどちらもほかのページと同じ)
+      const all = ws.length * (c.single ? Math.floor(30 / ws.length) : Math.ceil(35 / ws.length));
       // 見開き: 右端に上から下まで通しのメモの列を足して 4列 | 4列。折り目が水曜と木曜の境になる
       const wd = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x, i) => `<span${i === 0 ? ' class="red"' : ''}>${x}</span>`).join('') + (c.single ? '' : '<span class="wm">MEMO</span>');
       const rows = ws.map(w => {
@@ -152,7 +154,7 @@
         return `<div class="mr" data-ink="mr:${w}">${h}</div>`;
       }).join('');
       return `<div class="hd"><h1 class="mono big">${A.getMonth() + 1}</h1><div class="mono sub">${T.MON[A.getMonth()]} ${A.getFullYear()}<br>MONTH</div>${arrows('月')}</div>` +
-        `<div class="wd">${wd}</div><div class="mg" style="--rows:${ws.length * Math.floor(30 / ws.length)};grid-template-rows:repeat(${ws.length},minmax(0,1fr))">${rows}${c.single ? '' : `<div class="mw" data-ink="mm:${m}"></div>`}</div>`;
+        `<div class="wd" style="--up:${35 - all}">${wd}</div><div class="mg" style="--rows:${all};grid-template-rows:repeat(${ws.length},minmax(0,1fr))">${rows}${c.single ? '' : `<div class="mw" data-ink="mm:${m}"></div>`}</div>`;
     },
     right() { return ''; }
   };

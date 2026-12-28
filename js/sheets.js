@@ -270,6 +270,14 @@ T.sheets = (function () {
   }
 
   const BANDS = [['#4A4A4A', '灰'], ['#B23A2B', '赤'], ['#1A1A1A', '黒'], ['#2E3D5C', '紺'], ['#45604B', '緑'], ['#C49A2C', '黄'], ['#E9E4D8', '白'], ['none', 'なし']];
+  // 表紙のタイトル: 入力欄・見本・場所・色・書体
+  function titleHtml() {
+    const look = T.app.coverLook, pick = (k, list, col) => `<div class="pick${col ? ' col' : ''}">${list.map(([v, n]) => `<button data-act="sh-clook" data-k="${k}" data-v="${v}" class="${look(k) === v ? 'on' : ''}" aria-pressed="${look(k) === v}"><span class="jp jpc">${n}</span></button>`).join('')}</div>`;
+    return `<div class="f"><span class="k jp">タイトル</span><input type="text" name="ctitle" maxlength="30" value="${esc(T.app.coverTitle() || '')}" placeholder="例：2027 仕事の手帳" autocomplete="off" enterkeyhint="done"></div>` +
+      `<div class="ctl"><div class="cvmini" aria-hidden="true"></div><div><p class="note-txt">場所</p>${pick('Place', [['', '上に小さく'], ['B', '真ん中'], ['C', '下に大きく']], true)}` +
+      (T.app.coverImage() ? `<p class="note-txt">字の色</p><div class="bsw">${[['', '白', '#F1EFEA'], ['k', '黒', '#1B1B1B']].map(([v, n, c]) => `<button data-act="sh-clook" data-k="Ink" data-v="${v}" class="${look('Ink') === v ? 'on' : ''}" style="background:${c}" aria-label="${n}"></button>`).join('')}</div>` : '') +
+      `</div></div><div class="szr"><p class="note-txt">大きさ</p><input type="range" name="csize" min="14" max="80" step="1" value="${T.app.coverSize()}" aria-label="タイトルの大きさ"><output class="mono"></output></div><p class="note-txt">書体</p>${pick('Face', T.app.coverFaces())}<p class="note-txt">空にすると、字は出ません。背表紙の字は、開いた画面だけに出ます。</p>`;
+  }
   function settings() {
     const st = T.data.settings;
     let armed = false, el, pending = null;
@@ -279,6 +287,7 @@ T.sheets = (function () {
       `<div class="set">${chk('sh-cover', T.app.coverOn(), '開いたときに表紙を出す')}<p class="note-txt">表紙の画像: ${T.app.coverImage() ? '選んだ画像(見開きの裏表紙から表表紙にまたがって出ます)' : 'なし(黒い布の表紙)'}</p>` +
         `<div class="row2"><button class="btn" data-act="sh-cimg"><span class="jp jpc">画像を選ぶ</span></button>${T.app.coverImage() ? '<button class="btn" data-act="sh-cimg-off"><span class="jp jpc">画像を外す</span></button>' : ''}</div>` +
         `<input type="file" name="cimg" accept="image/*" hidden>` +
+        titleHtml() +
         `<p class="note-txt">ゴムバンドの色</p><div class="bsw">${BANDS.map(([c, n]) => `<button data-act="sh-band" data-c="${c}" class="${c === 'none' ? 'no' : ''}${(T.app.bandColor() || BANDS[0][0]) === c ? ' on' : ''}"${c === 'none' ? '' : ` style="background:${c}"`} aria-label="${n}">${c === 'none' ? 'なし' : ''}</button>`).join('')}</div></div>` +
       `<div class="set"><div class="k2 jp">サンプル</div>` + (st.sample
         ? `<button class="btn wide${armed ? ' warn' : ''}" data-act="sh-sample-off"><span class="jp jpc">${armed ? 'もう一度押すと消します' : 'サンプルの予定とやることを消す'}</span></button>`
@@ -293,7 +302,9 @@ T.sheets = (function () {
       const u = el.querySelector('[name=gurl]');
       if (u) g.url = u.value; // 書きかけの URL は残す
       el.innerHTML = html();
+      mini();
     };
+    const mini = () => T.app.miniCover(el.querySelector('.cvmini'));
     const connect = async () => {
       redraw();
       if (!g.url.trim()) { g.msg = 'URL を貼ってください。'; redraw(); return; }
@@ -313,7 +324,7 @@ T.sheets = (function () {
       if (a === 'sh-g-connect') connect();
       else if (a === 'sh-g-sync') T.google.sync();
       else if (a === 'sh-g-add') { g.adding = true; g.msg = ''; redraw(); const u = el.querySelector('[name=gurl]'); if (u) u.scrollIntoView({ block: 'nearest' }); }
-      else if (a === 'sh-g-add-off') { g.adding = false; g.msg = ''; g.url = ''; el.innerHTML = html(); }
+      else if (a === 'sh-g-add-off') { g.adding = false; g.msg = ''; g.url = ''; el.innerHTML = html(); mini(); }
       else if (a === 'sh-g-cal') {
         const ac = T.google.info().accts.find(x => x.id === btn.dataset.acct), c = ac && ac.cals.find(x => x.id === btn.dataset.id);
         if (c) T.google.setCal(ac.id, c.id, !c.on);
@@ -328,6 +339,7 @@ T.sheets = (function () {
       else if (a === 'sh-cover') { T.app.setCover(!T.app.coverOn()); redraw(); }
       else if (a === 'sh-cimg') el.querySelector('[name=cimg]').click();
       else if (a === 'sh-band') { const c = btn.dataset.c; T.app.setBandColor(c === BANDS[0][0] ? '' : c); redraw(); }
+      else if (a === 'sh-clook') { if (btn.dataset.k === 'Place') T.app.setCoverLook('Size', ''); T.app.setCoverLook(btn.dataset.k, btn.dataset.v); redraw(); } // 場所を選ぶと、大きさもその案に戻る
       else if (a === 'sh-cimg-off') { await T.app.setCoverImage(''); redraw(); T.toast('表紙の画像を外しました'); }
       else if (a === 'sh-sample-off') {
         if (!armed) { armed = true; redraw(); return; }
@@ -345,9 +357,14 @@ T.sheets = (function () {
         } catch (e) { T.toast('読み込めませんでした: ' + e.message); pending = null; redraw(); }
       }
     };
-    const off = T.google.onChange(() => { if (cur && cur.el === el) redraw(); }); // 読み込みの状態が変わったら描きなおす
+    const typing = () => document.activeElement && ['ctitle', 'csize'].includes(document.activeElement.name); // タイトルを打つ・大きさを動かす間は描きなおさない
+    const off = T.google.onChange(() => { if (cur && cur.el === el && !typing()) redraw(); }); // 読み込みの状態が変わったら描きなおす
     el = open(html(), { side: 'R', label: '設定', onAct, onClose: off });
+    mini();
+    el.addEventListener('input', e => { if (e.target.name === 'ctitle') T.app.setCoverTitle(e.target.value.trim()); else if (e.target.name === 'csize') T.app.setCoverLook('Size', +e.target.value); });
+    el.addEventListener('pointerdown', e => { if (e.target.name === 'csize') e.target.focus(); }); // 動かしている間の印(上の typing)
     el.addEventListener('change', async e => {
+      if (e.target.name === 'csize') { e.target.blur(); return; }
       const f = e.target.files && e.target.files[0];
       if (!f) return;
       if (e.target.name === 'file') { pending = f; redraw(); }
@@ -361,7 +378,10 @@ T.sheets = (function () {
         if (cur && cur.el === el) redraw();
       }
     });
-    el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.name === 'gurl') { e.preventDefault(); connect(); } });
+    el.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      if (e.target.name === 'gurl') { e.preventDefault(); connect(); } else if (e.target.name === 'ctitle') e.target.blur();
+    });
   }
 
   async function exportBackup() {
