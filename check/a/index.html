@@ -9,47 +9,72 @@
 <meta name="theme-color" content="#E4E2DC"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
 <style>
 *{box-sizing:border-box} html,body{margin:0;height:100%;background:#E4E2DC}
-body{position:fixed;inset:0;overflow:hidden;font:15px/1.5 -apple-system,"Noto Sans JP",sans-serif;color:#141414;-webkit-user-select:none;user-select:none}
-#f{position:absolute;inset:0;border:4px solid #141414;padding:14px 18px;display:flex;gap:18px;flex-wrap:wrap;align-content:flex-start;overflow:hidden}
-h1{margin:0;font-size:64px;line-height:1;color:#141414} #v{font-size:22px;font-weight:700} #s{white-space:pre-line}
-#l{white-space:pre-wrap;font:12px/1.55 ui-monospace,monospace;flex:1 1 300px}
+body{position:fixed;inset:0;overflow:hidden;font:15px/1.5 -apple-system,"Noto Sans JP",sans-serif;color:#141414;-webkit-user-select:none;user-select:none;touch-action:none}
+#f{position:absolute;inset:0;border:4px solid #141414;padding:14px 100px 14px 18px;display:flex;gap:18px;flex-wrap:wrap;align-content:flex-start;overflow:hidden}
+h1{margin:0;font-size:56px;line-height:1;color:#141414} h1 small{font-size:18px;margin-left:8px} #v{font-size:22px;font-weight:700} #s{white-space:pre-line}
+#l{white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;flex:1 1 300px}
 .c{flex:0 0 auto;max-width:300px}
+#b{position:absolute;left:18px;bottom:40px;height:48px;width:250px;border:2px solid #141414;border-radius:8px;background:none;font:700 16px sans-serif;color:#141414}
+#w{position:absolute;left:0;top:calc(100lvh - 76px);width:100%;height:72px;padding:8px 18px;background:#F6D860;font-size:16px;display:none}
+.dot{position:fixed;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #C23B26;border-radius:50%;pointer-events:none;z-index:9}
 </style></head><body>
-<div id="f"><div class="c"><h1>A</h1><div id="v"></div><div id="s"></div></div><div id="l"></div></div>
+<div id="f"><div class="c"><h1>A<small>2回目</small></h1><div id="v"></div><div id="s"></div></div><div id="l"></div><button id="b">ここを1回押す</button></div>
 <script>
 (() => {
-  const $ = i => document.getElementById(i), K = 'chk-A';
+  const $ = i => document.getElementById(i), K = 'chk2-A', root = document.documentElement;
+  const yel = document.createElement('div'); yel.id = 'w'; yel.textContent = '下の帯のテスト。黄色が見えたら、ここも1回押してください'; root.append(yel); // body は縮んだ高さで切れるので、その外に置く
   const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.append(probe);
   const unit = u => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;visibility:hidden;width:0;height:100' + u; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; };
-  const wait = ms => new Promise(r => setTimeout(r, ms));
-  let log = []; try { log = JSON.parse(localStorage.getItem(K)) || []; } catch (e) {}
-  // 開いた画面(横長・幅760以上)で、画面の短い辺より 40px 以上低ければ「縮んでいる」
-  const lost = () => { const w = innerWidth, h = innerHeight, s = Math.min(screen.width, screen.height); return w > h && w >= 760 && s >= 600 && s - h >= 40 ? s - h : 0; };
+  const wait = ms => new Promise(r => setTimeout(r, ms)), get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 残らなくてもよい */ } };
+  let log = []; try { log = JSON.parse(get(K)) || []; } catch (e) { /* はじめて */ }
+  // 画面いっぱいの高さ(lvh)より 40px 以上低ければ「縮んでいる」。screen の値は開いていても閉じた画面のままなので使わない
+  const lost = () => { const n = unit('lvh') - innerHeight; return n >= 40 ? n : 0; };
+  let seen = '…';
   function draw() {
     const c = getComputedStyle(probe), v = visualViewport, n = lost();
     $('v').textContent = innerWidth + ' × ' + innerHeight + (n ? '  縮み ' + n : '  正常');
-    $('s').textContent = ['画面 ' + screen.width + ' × ' + screen.height, '見える所 ' + (v ? Math.round(v.width) + ' × ' + Math.round(v.height) + ' 上' + Math.round(v.offsetTop) : '-'), '余白 上' + c.paddingTop + ' 右' + c.paddingRight + ' 下' + c.paddingBottom + ' 左' + c.paddingLeft, 'lvh ' + unit('lvh') + ' / dvh ' + unit('dvh') + ' / vh ' + unit('vh'), 'ホーム画面 ' + (navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'はい' : 'いいえ')].join('\n');
-    $('l').textContent = log.slice(-16).join('\n');
+    $('s').textContent = ['見える所 ' + Math.round(v.width) + ' × ' + Math.round(v.height) + ' 上' + Math.round(v.offsetTop) + ' 巻' + Math.round(scrollY), '余白 上' + c.paddingTop + ' 右' + c.paddingRight + ' 下' + c.paddingBottom, 'lvh ' + unit('lvh') + ' / dvh ' + unit('dvh') + ' / 画面 ' + screen.width + '×' + screen.height, 'ホーム画面 ' + (navigator.standalone ? 'はい' : 'いいえ'), seen].join('\n');
+    $('l').textContent = log.slice(-24).join('\n');
   }
-  function add(t) { const d = new Date(), z = x => String(x).padStart(2, '0'); log.push(z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + ' ' + t + ' ' + innerWidth + '×' + innerHeight); log = log.slice(-40); try { localStorage.setItem(K, JSON.stringify(log)); } catch (e) {} draw(); }
-  // 縮んでいたら、アプリの側から戻せるかを順に試す
+  function add(t) { const z = x => String(x).padStart(2, '0'), d = new Date(), n = lost(); log.push(z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + ' ' + t + ' ' + innerWidth + '×' + innerHeight + (n ? ' 縮み' + n : '')); log = log.slice(-60); put(K, JSON.stringify(log)); draw(); }
+  const vp = document.querySelector('meta[name=viewport]'), VP = vp.content, meta = (n, v) => { const m = document.querySelector('meta[name="' + n + '"]'); m.content = v; };
+  const tall = pos => { let e = $('tall'); if (e) e.remove(); e = document.createElement('div'); e.id = 'tall'; e.style.cssText = 'position:' + pos + ';left:0;top:0;width:1px;height:100lvh;visibility:hidden;pointer-events:none'; root.append(e); };
+  // [名前, すること, 元に戻す]
+  const tries = [
+    ['試1 高い部品', async () => tall('absolute'), () => $('tall') && $('tall').remove()],
+    ['試2 高い部品を並べる', async () => tall('static'), () => $('tall') && $('tall').remove()],
+    ['試3 本体も高く', async () => { root.style.height = '100lvh'; document.body.style.cssText = 'position:absolute;inset:auto;left:0;top:0;width:100%;height:100lvh'; }, () => { root.style.height = ''; document.body.style.cssText = ''; }],
+    ['試4 少し巻いて戻す', async () => { tall('absolute'); scrollTo(0, 82); await wait(200); scrollTo(0, 0); }, () => { $('tall') && $('tall').remove(); scrollTo(0, 0); }],
+    ['試5 余白の設定', async () => { vp.content = VP.replace(', viewport-fit=cover', ''); await wait(350); vp.content = VP; }, () => { vp.content = VP; }],
+    ['試6 幅の設定', async () => { vp.content = VP.replace('device-width', String(innerWidth - 1)); await wait(350); vp.content = VP; }, () => { vp.content = VP; }],
+    ['試7 時計の設定', async () => { const n = 'apple-mobile-web-app-status-bar-style'; meta(n, 'default' === 'default' ? 'black-translucent' : 'default'); await wait(350); meta(n, 'default'); }, () => {}]
+  ];
   let busy = false;
-  async function heal() {
+  async function heal(why) {
     if (busy) return; busy = true;
-    await wait(1500);
+    await wait(1200);
+    if (!document.hidden) add(why + '1秒後');
     if (lost() && !document.hidden) {
-      const tries = [
-        ['試1 高い部品', async () => { const e = document.createElement('div'); e.id = 'tall'; e.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:100lvh;visibility:hidden;pointer-events:none'; document.documentElement.append(e); await wait(1000); }, () => { const e = $('tall'); if (e) e.remove(); }],
-        ['試2 表示設定', async () => { const m = document.querySelector('meta[name=viewport]'), o = m.content; m.content = 'width=device-width, initial-scale=1'; await wait(300); m.content = o; await wait(900); }, () => {}],
-        ['試3 高さを固定', async () => { document.documentElement.style.height = Math.min(screen.width, screen.height) + 'px'; scrollTo(0, 1); await wait(300); scrollTo(0, 0); await wait(900); }, () => { document.documentElement.style.height = ''; scrollTo(0, 0); }]
-      ];
-      for (const [t, f, undo] of tries) { const b = innerHeight; await f(); const ok = !lost(); add(t + (ok ? ' ○' : ' ×') + ' ' + b + '→'); if (ok) break; undo(); }
+      let win = 0;
+      for (const [i, [t, f, undo]] of tries.entries()) { undo(); await f(); await wait(700); const ok = !lost(); add(t + (ok ? ' ○' : ' ×')); if (ok) { win = i + 1; break; } undo(); }
+      put(K + '-win', win ? String(win) : '');
+      if (win) { await wait(1500); add('そのあと'); }
+      if (!win) { $('w').style.display = 'block'; add('下の帯に黄色を出した'); }
     }
-    busy = false;
+    add('おわり'); busy = false;
   }
-  add('起動');
+  // 前に効いた方法は、次の起動でははじめから入れておく(縮みを防げるか)
+  const win = +get(K + '-win') || 0;
+  if (win && win <= 3) tries[win - 1][1]();
+  add('起動' + (win ? '(試' + win + 'を先に入れた)' : ''));
   addEventListener('resize', () => add('大きさ'));
-  document.addEventListener('visibilitychange', () => { if (document.hidden) return; add('戻った'); setTimeout(draw, 800); heal(); });
-  setInterval(draw, 1000); heal(); window.__techoReady = true; window.__log = () => log;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; add('戻った'); heal('戻って'); });
+  document.addEventListener('pointerdown', e => { const d = document.createElement('i'); d.className = 'dot'; d.style.left = e.clientX + 'px'; d.style.top = e.clientY + 'px'; document.body.append(d); setTimeout(() => d.remove(), 6000); });
+  $('b').addEventListener('click', e => add('ボタンを押せた 高さ' + Math.round(e.clientY)));
+  $('w').addEventListener('pointerdown', e => add('黄色を押せた 高さ' + Math.round(e.clientY)));
+  // アイコンを入れ直したとき、手帳のデータが引きつがれるか(同じ場所のデータが見えるか)。あるかないかだけを見る
+  (async () => { let d = null; try { d = (await indexedDB.databases()).some(x => x.name === 'techo'); } catch (e) { /* 使えない */ } seen = '手帳のデータ ' + (d === null ? '不明' : d ? '見える' : '見えない') + ' / 相手の記録 ' + (get('chk2-' + ('A' === 'A' ? 'B' : 'A')) || get('chk-' + ('A' === 'A' ? 'B' : 'A')) ? '見える' : '見えない'); draw(); })();
+  setInterval(draw, 1000); heal('起動'); window.__techoReady = true; window.__log = () => log;
 })();
-</script></body></html>
+</script>
+</body></html>
