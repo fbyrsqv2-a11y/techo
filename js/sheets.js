@@ -297,7 +297,7 @@ T.sheets = (function () {
         ? `<p class="note-txt warn-txt">「${esc(pending.name)}」を読み込むと、いまのデータはすべて置きかわります。</p><div class="row2"><button class="btn" data-act="sh-import-cancel"><span class="jp jpc">やめる</span></button><button class="btn warn" data-act="sh-import-go"><span class="jp jpc">置きかえて読み込む</span></button></div>`
         : `<div class="row2"><button class="btn" data-act="sh-export"><span class="jp jpc">書き出す</span></button><button class="btn" data-act="sh-import"><span class="jp jpc">読み込む</span></button></div>`) +
       `<input type="file" name="file" accept="application/json,.json" hidden></div>` +
-      `<p class="ver mono">TECHO ${T.VERSION}</p>`;
+      `<p class="ver mono">TECHO ${T.VERSION}</p>` + (T.app.fitLog().length ? `<p class="note-txt fits">画面の大きさを戻した記録<br>${T.app.fitLog().map(esc).join('<br>')}</p>` : '');
     const redraw = () => {
       const u = el.querySelector('[name=gurl]');
       if (u) g.url = u.value; // 書きかけの URL は残す
