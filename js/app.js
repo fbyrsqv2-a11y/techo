@@ -13,7 +13,8 @@
     relayout,
     suppressClick(ms = 350) { suppressUntil = performance.now() + ms; },
     penTick(first) { lastPen = performance.now(); if (first) noticePen(); },
-    penActive() { return performance.now() - lastPen < 700; },
+    penActive(ms = 700) { const t = performance.now() - lastPen; return t < ms || (t < 10000 && T.ink.writing()); }, // ペンを置いたまま止めている間も
+    turning: () => !!tn,
     fitLog: () => fitLog(),
     safeR: () => safeR(),
     page() { return full() || (S.mode === 'single' && S.side === 'L') ? pgL : pgR; },
@@ -705,8 +706,54 @@
     app.classList.toggle('zoomed', Z.k > 1);
     if (T.lasso) T.lasso.refresh(); // 選んだ四角もいっしょに動かす
   }
+  let noPinch = () => {}, noSwipe = () => {}, layT = 0;
+  function layLater() { clearTimeout(layT); layT = setTimeout(function f() { if (busy()) layT = setTimeout(f, 300); else relayout(); }, 300); } // 拡大した細かさで描きなおすのは、書き終わってから
+  /* ペンの書きはじめ
+     ・手のひらで始まっていた動き(拡大中の送り・2本指の拡大・めくり・写真をつかむ)を止める
+     ・めくり終わる前は、画面の中身がまだ前のページ。すぐに終わらせて、その間のペンの動きをためておき、新しいページに書く */
+  function bindPen() {
+    let w = null;
+    const own = e => { const c = e.getCoalescedEvents ? e.getCoalescedEvents() : [], q = {}; for (const k of ['type', 'pointerId', 'pointerType', 'button', 'clientX', 'clientY', 'timeStamp', 'pressure', 'altitudeAngle']) q[k] = e[k]; return Object.assign(q, { target: e.target, preventDefault() {}, stopPropagation() {}, getCoalescedEvents: () => c }); };
+    const send = e => { const k = e.type.slice(7); w.l[k](e); if (k === 'up' || k === 'cancel') { w = null; setTimeout(() => vp.querySelectorAll('.turnhold').forEach(h => h.remove()), 400); } };
+    document.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'pen') return;
+      noSwipe(); noPinch(); T.pics.letGo();
+      w = null;
+      const t = tn;
+      if (!t || e.button > 0 || !e.target.closest('.pg')) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (S.tool === 'lasso') return; // なげなわは、めくり終わってから
+      const me = w = { id: e.pointerId, list: [own(e)], l: null };
+      t.tg = e.target; t.fast = true;
+      if (!t.ending) turnEnd(t.mo.p > 0.5);
+      const hurry = () => { if (tn === t) { t.mo.jump(); setTimeout(hurry, 8); } };
+      hurry();
+      t.done.then(() => {
+        if (w !== me) return;
+        const d = me.list[0], el = document.elementFromPoint(d.clientX, d.clientY), pg = el && el.closest('.pg');
+        me.l = pg && [layerL, layerR].find(l => l.page === pg);
+        if (!me.l) { w = null; return; }
+        d.target = el;
+        for (const q of me.list) if (w === me) send(q);
+      });
+    }, true);
+    for (const k of ['pointermove', 'pointerup', 'pointercancel']) document.addEventListener(k, e => {
+      if (!w || e.pointerId !== w.id) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (w.l) send(e); else w.list.push(own(e));
+    }, true);
+  }
   function bindPinch() {
-    const fingers = e => [...(e.touches || [])].filter(t => t.touchType !== 'stylus');
+    // 手のひら: ペンで書いているとき(とその直後 0.3秒)に触れたもの・触れていたもの。離すまで指とみなさない(書いている途中に紙が動くと、線が大きくずれる)
+    const palms = new Set();
+    let down = [];
+    const fingers = e => [...(e.touches || [])].filter(t => t.touchType !== 'stylus' && !palms.has(t.identifier));
+    for (const k of ['touchstart', 'touchend', 'touchcancel']) vp.addEventListener(k, e => {
+      down = [...(e.touches || [])].filter(t => t.touchType !== 'stylus').map(t => t.identifier);
+      for (const i of [...palms]) if (!down.includes(i)) palms.delete(i);
+      if (k === 'touchstart' && T.app.penActive(300)) for (const t of e.changedTouches || []) if (t.touchType !== 'stylus') palms.add(t.identifier);
+    }, { passive: true });
+    noPinch = () => { down.forEach(i => palms.add(i)); if (pinch) { pinch = null; setZoom(Z.k, Z.x, Z.y); layLater(); } };
     const geo = f => {
       const v = vp.getBoundingClientRect();
       return { mx: (f[0].clientX + f[1].clientX) / 2 - v.left, my: (f[0].clientY + f[1].clientY) / 2 - v.top, d: Math.max(1, Math.hypot(f[0].clientX - f[1].clientX, f[0].clientY - f[1].clientY)) };
@@ -983,6 +1030,7 @@
       case 'pcok': { const hex = pop.hex; pop.kind = 'pen'; useColor(hex); break; }
       case 'emode': T.data.settings.eraseMode = el.dataset.v; T.data.saveSettings(); fillPop(); break;
       case 'undo': T.ink.undo(); break;
+      case 'redo': T.ink.redo(); break;
       case 'photo': T.pics.pick(el); break;
       case 'picDel': T.pics.del(); break;
       case 'settings': T.sheets.settings(); break;
@@ -1319,6 +1367,7 @@
 
   function bindSwipe() {
     let sw = null;
+    noSwipe = () => { const s = sw; sw = null; if (!s || !s.go) return; if (s.pan) layLater(); else turnEnd(false); };
     vp.addEventListener('pointerdown', e => {
       if (tn && !tn.ending && (!sw || sw.id !== e.pointerId)) { sw = null; turnEnd(tn.mo.p > 0.5); return; } // 離した知らせが届かなかっためくりを片づける
       const pic = e.target.closest('.pic'); // 拡大中は、選んでいない写真の上からでもページを動かせる
@@ -1413,6 +1462,7 @@
     bindDock();
     bindSwipe();
     bindPinch();
+    bindPen();
     fixEdges();
     addEventListener('resize', fixEdges);
     addEventListener('orientationchange', () => setTimeout(fixEdges, 300));
@@ -1428,6 +1478,7 @@
       clearTimeout(rt);
       rt = setTimeout(() => {
         if (moving) return; // 画面の高さを戻している途中。終わったらもう一度来る
+        if (T.app.penActive(300)) { resized(); return; } // 書いている間は待つ(拡大が戻って、紙が動く)
         const now = sizeNow(), same = n => now.slice(0, n).join() === size.slice(0, n).join();
         if (drawnW === app.offsetWidth && (same(4) || (same(2) && isTyping()))) return; // 指で拡大しただけ・キーボードが出ただけ
         size = now;

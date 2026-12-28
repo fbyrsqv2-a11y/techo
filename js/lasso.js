@@ -89,22 +89,30 @@ T.lasso = (function () {
   }
 
   // ---------- 元に戻す: 見えている場所の線と写真を丸ごと覚える ----------
+  // a: 線そのもの(同じものを使いつづける。写しに替えると、その前に書いた線を「一つ戻る」で消せなくなる)、c: そのときの中身
   function snapshot(R) {
-    const s = { ink: {}, img: {} };
-    for (const key of R.keys()) { s.ink[key] = clone(peekInk(key) || []); s.img[key] = clone(peekImg(key) || []); }
+    const s = {};
+    for (const key of R.keys()) for (const k of ['ink:' + key, 'img:' + key]) { const a = T.store.peek(k) || []; s[k] = { a: a.slice(), c: clone(a) }; }
     return s;
   }
   function pushUndo(s) {
     T.ink.pushUndo({
       t: 'fn',
-      fn() {
+      fn() { // 押すたびに、いまの中身と入れかわる(「一つ戻る」と「一つ進む」で同じもの)
+        const now = snapshot(new Map(Object.keys(s).map(k => [k.slice(4), 1])));
         clear();
-        for (const k in s.ink) if (JSON.stringify(peekInk(k) || []) !== JSON.stringify(s.ink[k])) T.store.set('ink:' + k, s.ink[k]);
-        for (const k in s.img) if (JSON.stringify(peekImg(k) || []) !== JSON.stringify(s.img[k])) T.store.set('img:' + k, s.img[k]);
+        for (const k in s) {
+          if (JSON.stringify(now[k].c) === JSON.stringify(s[k].c)) continue;
+          s[k].a.forEach((o, i) => { for (const p in o) delete o[p]; Object.assign(o, clone(s[k].c[i])); });
+          T.store.set(k, s[k].a.slice());
+        }
+        s = now;
         repaint();
       }
     });
   }
+  // 紙の端から出たものの印(T.ink.rim)を付けなおす
+  const rims = (items, R) => { for (const it of items) { const g = R.get(it.key); if (g && !g.cell) T.ink.rim(it.o, (g.x1 - g.x0) / g.k, (g.y1 - g.y0) / g.k, it.key); } };
   function save(keys) {
     for (const k of keys.ink) T.store.set('ink:' + k, peekInk(k) || []);
     for (const k of keys.img) T.store.set('img:' + k, peekImg(k) || []);
@@ -338,6 +346,7 @@ T.lasso = (function () {
       it.key = to;
       keys[kind].add(to);
     }
+    rims(sel.items, R);
     return keys;
   }
 
@@ -438,6 +447,7 @@ T.lasso = (function () {
       items.push({ kind: c.kind, key, o });
     }
     bar.onpointerup = null;
+    rims(items, R);
     pushUndo(s);
     save(keys);
     repaint();

@@ -46,9 +46,10 @@ p { margin: 0; }
 .dock .tool .swc { width: 18px; height: 18px; }
 #app.single + .dock { left: calc(env(safe-area-inset-left) + 12px); }
 #app.single + .dock .tool { width: 33px; }
+.dock .tool.off { opacity: .3; } /* 戻る・進むものがない */
 body:has(.scrim) .dock { z-index: 19; } /* 入力のカードが出ている間は、その下に */
 .vp::after { content: ''; position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: calc(var(--bar) - 1px); background: linear-gradient(var(--g3), var(--g3)) 286px 10px / 1px 20px no-repeat var(--paper); } /* 列の地(拡大したページが下に透けないように)と、道具と月の間の線 */
-.single .vp::after { background-position-x: 215px; } .spread .vp::after { background-position-x: calc(var(--ml) + 250px); }
+.single .vp::after { background-position-x: 246px; } .spread .vp::after { background-position-x: calc(var(--ml) + 290px); }
 .vp { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .zm { position: absolute; inset: 0; transform-origin: 0 0; } /* 2本指で拡大する所(ページだけ) */
 .track { position: absolute; inset: 0; display: flex; }
@@ -346,8 +347,8 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .tt.on .mono { color: var(--ink); }
 /* 月の数字: 道具の右。閉じた画面は横に送る(両はしは薄くして、続きがあることを見せる) */
 .idx { position: absolute; z-index: 4; bottom: var(--bb); height: var(--bh); display: flex; }
-.spread .idx { left: calc(var(--ml) + 264px); right: var(--mr); }
-.single .idx { left: 218px; right: calc(env(safe-area-inset-right) + 6px); padding: 0 12px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; -webkit-mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); }
+.spread .idx { left: calc(var(--ml) + 304px); right: var(--mr); }
+.single .idx { left: 250px; right: calc(env(safe-area-inset-right) + 6px); padding: 0 12px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; -webkit-mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); mask: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); }
 .single .idx::-webkit-scrollbar { display: none; }
 .idx .y { flex: 0 0 auto; padding-right: 10px; font-size: 12px; line-height: var(--bh); color: var(--g2); }
 .idx .m {

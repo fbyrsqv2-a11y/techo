@@ -53,11 +53,11 @@
   const mark = e => shape(e.k, e.allDay);
   const evLine = e => `<p class="it" data-act="ev" data-id="${esc(e.id)}"><span class="sg"${e.allDay ? ' role="img" aria-label="終日"' : ''}>${mark(e)}</span><span class="mono tm">${e.allDay ? '' : e.start}</span><span class="tw"><span class="tx">${esc(e.title)}</span></span></p>`;
 
-  // 画面の下の道具箱(ペン・色・消しゴム・元に戻す・写真)。どの画面でも、指で拡大しても同じ所に出る
+  // 画面の下の道具箱(ペン・色・消しゴム・なげなわ・一つ戻る・一つ進む・写真)。どの画面でも、指で拡大しても同じ所に出る
   function dock() {
     const t = T.state.tool, c = T.ink.conf();
     const b = (k, inner, label) => `<button class="tool${k === 'eraser' ? ' er' : k === 'lasso' ? ' ls' : ' pn'}${t === k ? ' on' : ''}" data-act="tool" data-t="${k}" aria-label="${label}" aria-pressed="${t === k}">${inner}</button>`;
-    return `${b('pen', T.icon[c.type === 'pen' ? 'tpen' : c.type], T.ink.TYPES[c.type])}<button class="tool cl" data-act="pcolorOpen" aria-label="ペンの色"><span class="swc" style="background:${c.color}"></span></button>${b('eraser', T.icon.eraser, '消しゴム')}${b('lasso', T.icon.lasso, 'なげなわ(囲んで選ぶ)')}<button class="tool" data-act="undo" aria-label="元に戻す">${T.icon.undo}</button><button class="tool" data-act="photo" aria-label="写真を貼る">${T.icon.photo}</button>`;
+    return `${b('pen', T.icon[c.type === 'pen' ? 'tpen' : c.type], T.ink.TYPES[c.type])}<button class="tool cl" data-act="pcolorOpen" aria-label="ペンの色"><span class="swc" style="background:${c.color}"></span></button>${b('eraser', T.icon.eraser, '消しゴム')}${b('lasso', T.icon.lasso, 'なげなわ(囲んで選ぶ)')}${['undo', 'redo'].map(k => `<button class="tool${T.ink.can(k) ? '' : ' off'}" data-act="${k}" aria-label="${k === 'undo' ? '一つ戻る' : '一つ進む'}">${T.icon[k]}</button>`).join('')}<button class="tool" data-act="photo" aria-label="写真を貼る">${T.icon.photo}</button>`;
   }
   // 年・週・日のメモ欄のページ: 1ページ目は今までの場所(nw:日付 など)、2ページ目から ~2, ~3 …
   const npCount = base => T.data.npages[base] || 1;

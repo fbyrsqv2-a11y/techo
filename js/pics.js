@@ -77,9 +77,9 @@ T.pics = (function () {
   }
   const renderAll = () => document.querySelectorAll('.pb').forEach(render);
 
-  // 写真の一覧を変える(元に戻すで前の一覧に戻せる)
+  // 写真の一覧を変える(「一つ戻る」で前の一覧に、「一つ進む」で変えたあとの一覧に。押すたびに入れかわる)
   function setList(key, arr) {
-    const before = list(key);
+    let before = list(key);
     T.store.set('img:' + key, arr);
     T.ink.pushUndo({
       t: 'fn',
@@ -87,6 +87,7 @@ T.pics = (function () {
         const now = list(key);
         now.filter(q => !before.some(b => b.id === q.id)).forEach(q => trash.push({ key, id: q.id }));
         T.store.set('img:' + key, before);
+        before = now;
         renderAll();
       }
     });
@@ -313,5 +314,5 @@ T.pics = (function () {
   document.addEventListener('dragover', dragover);
   document.addEventListener('drop', drop);
 
-  return { warm, image, preload, render, renderAll, purge, pick, del, add, deselect, shrink, isImage };
+  return { letGo: pinchAbort, warm, image, preload, render, renderAll, purge, pick, del, add, deselect, shrink, isImage };
 })();

@@ -31,7 +31,7 @@ T.ink = (function () {
   const MAX_PX = 8e6; // キャンバス1枚の画素数の上限(iPhone のメモリ対策)
   const CONTROLS = 'button, input, select, textarea, a, label, .foot'; // .foot: 閉じた画面のページの下の帯(ここから下は開いた画面にないので、書きはじめない)
   const layers = new Set();
-  let undoList = [];
+  let undoList = [], redoList = [];
 
   // 画面の細かさ × 指で拡大した倍率。拡大しても線がぼやけないように描く
   // z: 手帳の中の拡大の倍率
@@ -319,6 +319,12 @@ T.ink = (function () {
     }
     return out;
   }
+  // 書く場所の枠(幅 w・高さ h)より右や下へ出た線・写真に、どちらの画面で書いたかの印を付ける(e: 1 開いた画面・2 閉じた画面)。
+  // fit は、紙から出た字があると場所ごと縮める(前の版の大きい紙に書いた字を見せるため)。いま書いた字でそれをすると、次に描きなおしたときに全部の字が動く
+  function rim(q, w, h, key) {
+    const b = q.p ? bbox(q) : [q.x, q.y, q.x + q.w, q.y + q.h];
+    if (!/^(wr|mr|dg):/.test(key) && (b[2] > w || b[3] > h)) q.e = single() ? 2 : 1; else delete q.e;
+  }
   // 線を、場所 g から場所 h へ付けかえる(見える位置と太さは同じ)
   function carry(st, g, h) {
     const f = g.s / h.s, r2 = v => Math.round(v * 100) / 100;
@@ -513,6 +519,11 @@ T.ink = (function () {
       const box = this.boxOf(h, a.st);
       this.last = { key: h.key, t: performance.now(), box: a.stuck && l ? union([l.box, box]) : box };
     }
+    // 紙の位置を見なおす(書いている途中に、紙が動いていることがある。古い位置のままだと、動いた分だけ離れた所に書かれる)
+    see() {
+      const r = this.page.getBoundingClientRect(), o = this.r;
+      if (r.left !== o.left || r.top !== o.top || r.width !== o.width) { this.r = r; this.z = r.width / this.page.offsetWidth || 1; }
+    }
     loc(x, y, g) { return [Math.round((x - g.x) / g.s * 10) / 10, Math.round((y - g.y) / g.s * 10) / 10]; }
 
     down(e) {
@@ -531,6 +542,7 @@ T.ink = (function () {
       }
       if (pen) T.app.penTick(true);
       else if (e.pointerType === 'touch' && T.app.penActive()) { e.preventDefault(); return; } // ペンで書いている間の手のひらは無視
+      else if (T.app.turning()) return; // めくり終わるまでは、中身がまだ前のページ(ペンは app.js の bindPen が待たせる)
       this.r = this.page.getBoundingClientRect();
       this.z = this.r.width / this.page.offsetWidth || 1;
       const x = (e.clientX - this.r.left) / this.z, y = (e.clientY - this.r.top) / this.z;
@@ -589,6 +601,7 @@ T.ink = (function () {
         try { this.page.setPointerCapture(e.pointerId); } catch (err) { /* なくてもよい */ }
         this.eraseAt(a.lx, a.ly);
       }
+      this.see();
       const at = ev => [(ev[0] - this.r.left) / this.z, (ev[1] - this.r.top) / this.z];
       const list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
       for (const ev of (list && list.length ? list : [e])) {
@@ -682,6 +695,7 @@ T.ink = (function () {
       const a = this.a;
       if (!a || e.pointerId !== a.id) return;
       if (e.pointerType === 'pen') T.app.penTick();
+      if (a.st) this.see();
       const z = a.tr && a.tr[a.tr.length - 1]; // 離した所まで(最後の知らせのあとに進んだ分)
       if (z && Math.hypot(e.clientX - z[1], e.clientY - z[2]) < 20) a.raw = [((e.clientX - this.r.left) / this.z - a.g.x) / a.g.s, ((e.clientY - this.r.top) / this.z - a.g.y) / a.g.s];
       this.finish();
@@ -717,6 +731,7 @@ T.ink = (function () {
         const q = a.st.p, n = q.length, d = Math.hypot(a.raw[0] - q[n - 2], a.raw[1] - q[n - 1]);
         if (d > (n > 2 ? 0.05 : 0.8)) q.push(...a.raw.map(v => Math.round(v * 10) / 10)); // 間引いた最後の点も残す(離したときに、線の終わりが縮まないように)
         this.home(a);
+        if (!a.g.cell && !this.opt.temp) rim(a.st, a.g.w / a.g.s, a.g.h / a.g.s, a.g.key);
         const k = 'ink:' + a.g.key;
         const arr = T.store.peek(k) || [];
         arr.push(a.st);
@@ -824,14 +839,18 @@ T.ink = (function () {
     });
   }
 
-  function pushUndo(op) { undoList.push(op); if (undoList.length > 300) undoList.shift(); }
+  const can = k => (k === 'undo' ? undoList : redoList).length > 0;
+  function marks() { for (const k of ['undo', 'redo']) { const b = document.querySelector(`.dock [data-act=${k}]`); if (b) b.classList.toggle('off', !can(k)); } } // 押せるものがないときは、ボタンをうすく
+  function pushUndo(op) { undoList.push(op); if (undoList.length > 300) undoList.shift(); redoList = []; marks(); } // 新しく書いたら、「一つ進む」の先はなくなる
   function undo() {
     const op = undoList.pop();
     if (!op) { T.toast('元に戻せる操作はありません'); return; }
-    if (op.t === 'fn') { op.fn(); return; } // 写真を貼る・動かす・外すなど(戻し方を自分で持つ操作)
+    redoList.push(op);
+    marks();
+    if (op.t === 'fn') { op.fn(); return; } // 写真を貼る・動かす・外すなど(戻し方を自分で持つ操作。もう一度呼ぶと、戻す前になる)
     if (op.t === 'add') {
       const arr = T.store.peek(op.k) || [];
-      const i = arr.lastIndexOf(op.st);
+      const i = op.i = arr.lastIndexOf(op.st);
       if (i >= 0) { arr.splice(i, 1); T.store.set(op.k, arr); }
     } else { // 消したのを戻す: 切れた線を外して、元の線をもとの場所へ(あとに消した順に戻す)
       for (let j = op.list.length - 1; j >= 0; j--) {
@@ -844,7 +863,24 @@ T.ink = (function () {
     }
     layers.forEach(l => l.draw());
   }
-  const clearUndo = () => { undoList = []; };
+  // 一つ進む: 「一つ戻る」で戻したものを、もう一度する
+  function redo() {
+    const op = redoList.pop();
+    if (!op) { T.toast('やり直せる操作はありません'); return; }
+    undoList.push(op);
+    marks();
+    if (op.t === 'fn') { op.fn(); return; }
+    if (op.t === 'add') {
+      const arr = T.store.peek(op.k) || [];
+      if (op.i >= 0) { arr.splice(Math.min(op.i, arr.length), 0, op.st); T.store.set(op.k, arr); }
+    } else for (const r of op.list) { // 消した順に、もう一度消す
+      const arr = T.store.peek(r.k) || [], i = arr.indexOf(r.old);
+      if (i >= 0) { arr.splice(i, 1, ...r.news); T.store.set(r.k, arr); }
+    }
+    layers.forEach(l => l.draw());
+  }
+  const writing = () => [...layers].some(l => l.a && l.a.pen); // ペンが画面に付いている
+  const clearUndo = () => { undoList = []; redoList = []; marks(); };
   const relayoutAll = () => layers.forEach(l => l.layout());
   const redrawAll = () => layers.forEach(l => { if (!l.a) l.draw(); });
   // 見えているページ(閉じた画面で画面の外にある隣のページは除く)
@@ -956,7 +992,9 @@ T.ink = (function () {
           else if (o && kind === 'dg') w0 = w * Math.max(1, Math.min(1.35, h0 / h));
           else if (o) { const d = Math.min(Math.min(o[1], h0) - h, o[0]); if (d > 0.5) el.dataset.dy = (-d * el.offsetWidth / w).toFixed(1); }
         }
-        const all = was[kind] && like === 'spread' ? [] : boxes(T.store.peek('ink:' + key), T.store.peek('img:' + key)), id = like + key, H = (P.bottom - b.top - dy) / s;
+        const H = (P.bottom - b.top - dy) / s, id = like + key;
+        const mid = q => q.p ? (bbox(q)[1] + bbox(q)[3]) / 2 : q.y + q.h / 2, old1 = a => (a || []).filter(q => !q.e || (q.e === 2 && mode === 'spread' && mid(q) > H)); // 印の付いたもの(rim)では縮めない。閉じた画面で書いて、開いた画面ではほとんど紙の外になるものだけは別
+        const all = was[kind] && like === 'spread' ? [] : boxes(old1(T.store.peek('ink:' + key)), old1(T.store.peek('img:' + key)));
         if (all.length) {
           const free = el.dataset.free !== undefined, W = (P.right - b.left - dx) / s; // 紙の右はし(開いた画面は時計の列の下も紙。そこに書いた字も見えるので、縮めない)まで
           const over = (a, z, lim) => z > lim + 3 && ((a + z) / 2 > lim - 4 || z - a < 60) ? z / (lim - 4) : 1; // 長い線が少し出ているだけなら、そのまま
@@ -976,6 +1014,7 @@ T.ink = (function () {
       if (mode === 'spread' && pg.querySelector('.ym[data-cell]')) moveInYear(pg);
     }
   }
+  const cellQ = new Map(); // 閉じた画面で決めた、月のマスごとの縮め方(一部を消したときに、残った字の大きさが変わらないように。開いた画面で見たら決めなおす)
   // 月のマスの大きさ(開いた画面・閉じた画面の px)。n: その月の週の数
   const tall = n => [Math.ceil(35 / n) * GO, Math.floor(30 / n) * GC];
   // 閉じた画面: 開いた画面で書いた字を、日のマスに入るだけ縮める。写真がかかっている日は、写真とずれないように列の幅に合わせる
@@ -983,11 +1022,12 @@ T.ink = (function () {
     const [Ho, Hc] = tall(n);
     for (const el of pg.querySelectorAll('.mg > .mr')) {
       const key = el.dataset.ink, line = (T.store.peek('ink:mz:' + key.slice(3)) || []).map(bbox)[0], W = el.getBoundingClientRect().width / 7;
-      if (mode === 'spread') { if (line) { const y = (line[1] + line[3]) / 2; el.dataset.dz = (y * CROW / W0 * Ho / Hc - y * OROW / W0).toFixed(1); } continue; }
+      if (mode === 'spread') { el.querySelectorAll(':scope > [data-cell]').forEach(c => cellQ.delete(c.dataset.cell)); if (line) { const y = (line[1] + line[3]) / 2; el.dataset.dz = (y * CROW / W0 * Ho / Hc - y * OROW / W0).toFixed(1); } continue; }
       const pics = T.store.peek('img:' + key) || [], least = W * 7 / OROW, r = unitOf(pg) / UNIT, tr = el.getBoundingClientRect().height / Ho, tall1 = el.getBoundingClientRect().height;
       el.querySelectorAll(':scope > [data-cell]').forEach((c, i) => {
-        const arr = T.store.peek('ink:mc:' + c.dataset.cell);
+        const arr = T.store.peek('ink:mc:' + c.dataset.cell), had = cellQ.get(c.dataset.cell), sig = [n, W, tall1, pics.length].join();
         if (!arr || !arr.length) return;
+        if (had && had.sig === sig) { c.dataset.q = had.q; c.dataset.dy = had.dy; return; }
         const [x0, y0, x1, y1] = union(boxes(arr)).map(v => v * UNIT);
         let q = r, dy = 0;
         if (pics.some(p => p.x < W0 / 7 * (i + 1) && p.x + p.w > W0 / 7 * i)) q = least;
@@ -998,6 +1038,7 @@ T.ink = (function () {
           if (q < tr) dy = Math.max(0, (y0 + y1) / 2 * (tr - q));
         }
         c.dataset.q = (q / r).toFixed(4); c.dataset.dy = dy.toFixed(1);
+        cellQ.set(c.dataset.cell, { sig, q: c.dataset.q, dy: c.dataset.dy });
       });
     }
   }
@@ -1069,5 +1110,5 @@ T.ink = (function () {
     return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"${st.o !== undefined ? ` stroke-opacity="${st.o}"` : ''}/>`).join('')}</svg>`;
   }
 
-  return { Layer, forPics, homes, markOld, oldYear, keptYear, fit, undo, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut, _ahead: ahead };
+  return { Layer, forPics, homes, markOld, oldYear, keptYear, fit, rim, undo, redo, can, writing, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut, _ahead: ahead };
 })();
