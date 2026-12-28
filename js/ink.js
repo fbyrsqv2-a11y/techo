@@ -867,9 +867,29 @@ T.ink = (function () {
     }
     T.store.set('old23', 1);
   }
+  /* v0.9.28 で、週の印・時刻・予定の字をドット1マス分左へ寄せた。前に書いたものも、字に付いて見えるように同じだけ左へ。日付のまわり(左から 55 まで)にかかるものは、
+     まとまりごとそのまま。元の字と写真は old28:<場所> に残す(old28: 済んだ印) */
+  async function weekLeft() {
+    if (await T.store.get('old28', null)) return;
+    const d = 14.1094 / UNIT, rows = {};
+    for (const t of ['ink:', 'img:']) for (const [key, v] of await T.store.scan(t + 'wr:')) if (v && v.length) (rows[key.slice(4)] = rows[key.slice(4)] || []).push({ key, v });
+    const done = new Set((await T.store.scan('old28:')).map(([k]) => k.slice(10))); // 前に途中で終わっていたら、控えのある行はもう動かさない
+    for (const id in rows) {
+      if (done.has(id)) continue;
+      const all = rows[id].flatMap(({ key, v }) => v.filter(q => q.p ? q.p.length : q.w).map(q => ({ key, q, b: q.p ? bbox(q) : [q.x, q.y, q.x + q.w, q.y + q.h] }))), go = [];
+      for (const g of bunch(all.map(o => o.b), 10)) if (Math.min(...g.map(i => all[i].b[0])) >= 55) go.push(...g.map(i => all[i]));
+      if (!go.length) continue;
+      for (const { key, v } of rows[id]) if (go.some(o => o.key === key)) T.store.set('old28:' + key, JSON.parse(JSON.stringify(v)));
+      for (const { q } of go) if (q.p) q.p = q.p.map((n, i) => i % 2 ? n : Math.round((n - d) * 100) / 100); else q.x -= d;
+      for (const { key, v } of rows[id]) if (go.some(o => o.key === key)) T.store.set(key, v);
+    }
+    T.store.set('old28', 1);
+    await T.store.flushAll();
+  }
   // はじめて動かしたとき1回だけ: いま字や写真のある行・時間割の、上と下を覚える
   async function markOld() {
     await keepHead();
+    await weekLeft();
     if (!(await T.store.get(YEARS, null))) {
       const ys = new Set();
       for (const t of ['ink:yl:', 'img:yl:']) for (const [key, v] of await T.store.scan(t)) if (v && v.length) ys.add(key.slice(7));
