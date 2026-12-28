@@ -377,6 +377,7 @@
     dock.innerHTML = T.views.dock();
     bodyL.innerHTML = V.left(c) + T.views.foot(c, 'L');
     bodyR.innerHTML = V.right(c) + T.views.foot(c, 'R');
+    drawnW = app.offsetWidth;
     snapDots(pgL, pgR);
     T.ink.fit(pgL, pgR); // これまでの手書きが、紙や行からはみ出さないように
     T.pics.render(bodyL);
@@ -396,7 +397,7 @@
   // 閉じた画面: 月の数字は横に送る。いまの月(TODO・MEMO)が見えていなければ、見える所まで送る
   function showMonth() {
     const on = idx.querySelector('.on') || idx.querySelector('.today'), w = idx.clientWidth;
-    if (!on || idx.scrollWidth <= w) return;
+    if (!on || idx.scrollWidth <= w || (lostWidth() && fills < 4)) return; // 画面が一時せまいだけのときは送らない(広がったあとも、送ったままになる)
     const l = on.offsetLeft, r = l + on.offsetWidth, a = idx.scrollLeft;
     if (l < a + 12 || r > a + w - 12) idx.scrollLeft = l - (w - on.offsetWidth) / 2;
   }
@@ -787,6 +788,7 @@
   // 3. 開いたままホームから戻ると、画面が 82px 縮んで上に帯が出る(iPhone の不具合。時計は横にあるのに、上にも時計の分を空ける)。
   //    viewport の「端まで使う」をいったん外して付け直すと元に戻る(2026-12-28 に実機で確かめた。間は 350ms)
   //    付け直したあと、右の時計の分(84px)せまいまま止まることがある(同じ日の写真)。中身の大きさを変えると、iPhone が見える幅を測りなおす
+  let drawnW = 0; // 最後に描いたときの幅。今とちがえば、せまい間に描いたものが残っている
   let fullProbe = null, filling = false, moving = false, fillAgain = false, fills = 0, fillTimer = 0, fullW = 0, typedAt = -1e9, resized = () => {};
   const nap = ms => new Promise(r => setTimeout(r, ms)), isTyping = () => { const e = document.activeElement; return !!e && /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName); };
   const gap = n => (n >= 40 && n <= 130 ? n : 0);
@@ -850,7 +852,7 @@
     }
     filling = false;
     note(`${h0}→${innerHeight} ${w0}→${innerWidth} (${redo ? '高' : '幅'}${pushed})`);
-    if (fillAgain) { fillAgain = false; render(); } else relayout();
+    if (fillAgain || drawnW !== app.offsetWidth) { fillAgain = false; render(); } else { relayout(); showMonth(); }
     resized();
     [300, 800, 1600, 3000, 5000].forEach(ms => setTimeout(() => { fixEdges(); resized(); }, ms)); // 遅れてせまくなることがある
   }
@@ -1427,7 +1429,7 @@
       rt = setTimeout(() => {
         if (moving) return; // 画面の高さを戻している途中。終わったらもう一度来る
         const now = sizeNow(), same = n => now.slice(0, n).join() === size.slice(0, n).join();
-        if (same(4) || (same(2) && isTyping())) return; // 指で拡大しただけ・キーボードが出ただけ
+        if (drawnW === app.offsetWidth && (same(4) || (same(2) && isTyping()))) return; // 指で拡大しただけ・キーボードが出ただけ
         size = now;
         turnDrop();
         setZoom(1, 0, 0);
