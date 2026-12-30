@@ -8,32 +8,33 @@ T.ink = (function () {
   const COLORS = { black: '#1E1E1E', red: '#C23B26' };
   // 色の見本(13色)。最後の明るい黄はマーカー向け
   const PALETTE = ['#1E1E1E', '#8A857B', '#C23B26', '#E8743B', '#F2C14E', '#8DB33A', '#2E8B57', '#3A9AD9', '#2F5DA8', '#7B5EA7', '#E07A9B', '#8B5A3C', '#F7E463'];
-  // ペンの種類: pen ペン(いつも同じ太さ) / fountain 万年筆・brush 筆ペン(筆圧で太さが変わる。点ごとの太さを st.f に持つ) / dash 破線 / reed リードペン(葦ペン。平たいペン先を斜めに持つので、書く向きで太さが変わる) / pencil 色鉛筆(ざらっとした線) / crayon クレヨン(太くて、紙のでこぼこが白く残る) / water 水彩(透けて、ふちが濃い。重ねると濃くなる。字の下に入る) / marker マーカー(色塗り・線引き。字の下に入る)
+  // ペンの種類: pen ペン(いつも同じ太さ) / fountain 万年筆・brush 筆ペン(筆圧で太さが変わる。点ごとの太さを st.f に持つ) / dash 破線 / reed リードペン(葦ペン。平たいペン先を斜めに持つので、書く向きで太さが変わる) / pencil 色鉛筆(ざらっとした線) / crayon クレヨン(太くて、紙のでこぼこが白く残る) / water 水彩(ふちのざらついた丸を重ねた線。重なるほど濃くなり、書いた所からふくらむ。字の下に入る) / marker マーカー(色塗り・線引き。字の下に入る)
   const TYPES = { pen: 'ペン', fountain: '万年筆', reed: 'リードペン', brush: '筆ペン', water: '水彩', marker: 'マーカー', pencil: '色鉛筆', crayon: 'クレヨン', dash: '破線' };
   const TAG = { marker: 'm', pencil: 'c', fountain: 'f', brush: 'b', dash: 'd', crayon: 'k', water: 'a', reed: 'r' }; // 線に残す印(ペンは印なし = 前の版と同じ形)
   // 太さの変わり方。force: 筆圧から(1 = ふつうに書く強さ)、speed: 筆圧の分からないとき(指など)は速さから(px/ms。ゆっくり = 太い)、first: 速さで決めるときの書きはじめ
   const VARY = {
     fountain: { force: x => 0.55 + 0.5 * Math.pow(x, 0.7), speed: v => 1.2 - 0.5 * Math.min(1, v / 1.2), first: 0.8, min: 0.5, max: 1.5 },
     brush: { force: x => 0.12 + 0.95 * Math.pow(x, 0.9), speed: v => 1.6 - 1.2 * Math.pow(Math.min(1, v / 1.4), 0.8), first: 0.5, min: 0.18, max: 2.3 },
-    water: { force: x => 0.16 + 0.84 * Math.pow(x, 0.9), speed: v => 1.4 - 1 * Math.pow(Math.min(1, v / 1.4), 0.8), first: 0.5, min: 0.2, max: 1.7 }
+    water: { force: x => 0.16 + 0.84 * Math.pow(x, 0.9), speed: () => 1, first: 1, min: 0.2, max: 1.7 }
   };
-  /* ペンの傾きで描く筆(筆ペン・水彩)。寝かせるほど穂の腹が紙につく。跡は、細い穂先と太い腹をつないだ「しずく」の形で、腹はペンを倒した側に出る。
+  /* ペンの傾きで描く筆(筆ペン)。寝かせるほど穂の腹が紙につく。跡は、細い穂先と太い腹をつないだ「しずく」の形で、腹はペンを倒した側に出る。
      だから、寝かせると太く、書く向きによっても太さが変わる。点ごとの太さ(腹。%)を st.f に、穂先から腹までの向きと長さ(太さに対する %。x, y の順)を st.h に持つ
      lean(l, v, q): l = 寝かせ具合(0 = 立てた 〜 1 = 寝かせた)、v = 速さ(px/ms)→ [腹の太さ, 腹までの長さ] */
   const LEAN = { up: 68, down: 26 }; // 立てたとみなす角度・いちばん寝かせた角度(°。90 = まっすぐ)
   // 速いほど細く。q: いまの速さが、その線のここまでの平均の何倍か(払いは、終わりだけ急に速くなる)
   const quick = (v, q) => (1.15 - 0.45 * Math.pow(Math.min(1, v / 1.4), 0.7)) * (q < 1 ? 1.3 - 0.3 * q : 1 - 0.88 * Math.min(1, (q - 1) / 0.9));
   VARY.brush.lean = (l, v, q) => [0.36 + 1.2 * l, 0.4 + 1.6 * l].map(k => k * quick(v, q));
-  VARY.water.lean = (l, v, q) => [0.46 + 0.8 * l, 0.35 + 1.1 * l].map(k => k * (0.35 + 0.65 * quick(v, q)));
+  VARY.water.lean = l => [0.6 + 0.8 * l]; // 水彩: 傾きで太さだけが変わる(穂の形も、速さによる変化もない)
   const LAG = 0.4; // 動く向きへの穂のしなり(穂先があとから付いてくる)。倒した向きとの割合
   const TIP = 0.14, FORE = 0.3; // 穂先の太さ(腹に対して)・ペンの位置から穂先までの長さの割合(残りが腹まで)
   const under = st => st.t === 'm' || st.t === 'a'; // 字の下に入る線
-  /* 水彩のにじみ: 書いた所から SOAK.ms かけて、ふちが外へ広がる。線にそって、大きさのふぞろいな丸(ゆがませた形)を置き、中心から育てる。
-     丸の大きさは書いたその場で決めて線に残す(st.b)。ages は、いまにじんでいる線の、点ごとの置いた時刻(残さない。なければ広がり終わった形) */
-  const SOAK = { ms: 1700 }, WET = { off: 0, some: 0.5, full: 1 }; // にじみの強さ(ペンの窓で選ぶ。はじめは full)
-  const wetness = () => WET[conf().wet] === undefined ? 1 : WET[conf().wet];
-  const ages = new WeakMap(); // 点の列 → { ts: [時刻], lag: 止めていた時間 }
-  const calm = () => !SOAK.ms || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* 水彩: 本人の動画(iPhone のマークアップの水彩。2026-12-30)を測って合わせた。
+     ふちのざらついた、うすい丸を、線にそって細かく重ねて濃さを作る。だから、折り返し・重ね書きの所は濃く、書きはじめと終わりは少しうすい。
+     書いている間は、丸が1つずつ、ペン先の太さから SWELL.ms で全部の幅までふくらむ */
+  const SWELL = { ms: 150 }, NIB = 0.2; // ふくらむ時間(どの太さでも同じ)・ふくらみはじめの大きさ(全部の幅に対して)
+  const PACE = 0.11, DENSE = 0.83, BASE = 0.6; // 丸の間隔(線の太さに対して)・1回通った所の濃さ(不透明度 100% のとき。60% で 0.5 くらい)・これよりうすい不透明度は、できあがった線ごとうすくする
+  const calm = () => !SWELL.ms || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hang = st => st.t === 'a' ? null : st.h; // 穂の向き。水彩では使わない(v0.9.33 の水彩の線には残っている。にじみの st.b も使わない)
   const FAT = 2.3; // いちばん太くなったときの倍率
   // 太さ: ペンの種類ごとの線の太さ(基準幅 408 のとき)、消しゴムは当たりの半径(画面の長さ)。xs 極細 / s 細・小 / m 中 / l 太・大
   const SIZES = { pen: { xs: 0.6, s: 1, m: 1.7, l: 3.2 }, fountain: { xs: 0.8, s: 1.3, m: 2.1, l: 3.8 }, brush: { xs: 1.1, s: 2, m: 3.2, l: 6 }, dash: { xs: 0.6, s: 1, m: 1.7, l: 3.2 }, reed: { xs: 1.8, s: 3, m: 4.8, l: 8.5 }, crayon: { xs: 2, s: 3.4, m: 5.6, l: 10 }, water: { xs: 3.5, s: 6, m: 10, l: 18 }, marker: { xs: 3.5, s: 6, m: 10, l: 16 }, pencil: { xs: 0.9, s: 1.6, m: 2.8, l: 5 }, eraser: { s: 5, m: 9, l: 16 } };
@@ -86,14 +87,13 @@ T.ink = (function () {
   }
   // 太さの変わる線の形(塗る)。通り道は path と同じ曲線で、それを短く分けて、左右に太さの分だけ広げた四角をつなぐ。f: 点ごとの太さ(%)
   // from・open は path と同じ。四角も丸も同じ向きに回るので、重なっても穴があかない
-  // gap: 曲線を何 px ごとに分けるか(太くてふちのやわらかい水彩は、粗くてよい)。lim: この四角にかかる所だけの形にする
-  function sweep(p, f, w, from = 0, open = false, gap = 1.2, lim = null) {
-    const [X, Y, R] = trail(p, f, w, from, open, gap), g = new Path2D();
-    band(g, X, Y, R, lim);
+  function sweep(p, f, w, from = 0, open = false) {
+    const [X, Y, R] = trail(p, f, w, from, open), g = new Path2D();
+    band(g, X, Y, R);
     return g;
   }
   // 通り道を細かく分けた点: 横・縦・半径の列。v: 点ごとの値(%。穂の向き)があれば、それも同じ所で(v の数だけ列が増える)
-  function trail(p, f, w, from, open, gap) {
+  function trail(p, f, w, from, open) {
     const n = p.length / 2, h = w / 200, F = i => h * (f[i] === undefined ? f[f.length - 1] : f[i]), s = Math.max(1, from), X = [], Y = [], R = [], I = [], U = []; // I: 何番目の点の所か(端数つき)、U: 進む向き
     if (n < 2) return [[p[0]], [p[1]], [F(0)], [0], [[1, 0]]];
     let at = Math.max(0, s - 1), dir = null;
@@ -104,22 +104,16 @@ T.ink = (function () {
     dir = [b[0] - a[0], b[1] - a[1]]; at = s - 0.5; add(mx, my, mr);
     for (let i = s; i < n - (open ? 2 : 1); i++) {
       a = b; b = pull(p, 2 * i + 2);
-      const ex = (a[0] + b[0]) / 2, ey = (a[1] + b[1]) / 2, er = (F(i) + F(i + 1)) / 2, c = F(i), m = Math.min(24, Math.max(1, Math.ceil((Math.hypot(a[0] - mx, a[1] - my) + Math.hypot(ex - a[0], ey - a[1])) / gap)));
+      const ex = (a[0] + b[0]) / 2, ey = (a[1] + b[1]) / 2, er = (F(i) + F(i + 1)) / 2, c = F(i), m = Math.min(24, Math.max(1, Math.ceil((Math.hypot(a[0] - mx, a[1] - my) + Math.hypot(ex - a[0], ey - a[1])) / 1.2)));
       for (let j = 1; j <= m; j++) { const t = j / m, u = 1 - t, q = 2 * t * u; at = i - 0.5 + t; dir = [u * (a[0] - mx) + t * (ex - a[0]), u * (a[1] - my) + t * (ey - a[1])]; add(u * u * mx + q * a[0] + t * t * ex, u * u * my + q * a[1] + t * t * ey, u * u * mr + q * c + t * t * er); }
       mx = ex; my = ey; mr = er;
     }
     if (!open) { at = n - 1; dir = [p[2 * n - 2] - mx, p[2 * n - 1] - my]; add(p[2 * n - 2], p[2 * n - 1], F(n - 1)); }
     return [X, Y, R, I, U];
   }
-  let path0 = null; // いちばん最近の通り道(書いている間だけ。点の列は毎回新しいので、同じ列なら中身も同じ)
-  function trailOf(p, f, w, k, from, open, gap) {
-    if (!path0 || path0.p !== p || path0.f !== f || path0.w !== w || path0.from !== from || path0.gap !== gap || path0.open !== open) path0 = { p, f, w, from, open, gap, t: trail(p, f, w, from, open, gap) };
-    const [X, Y, R, I, U] = path0.t;
-    return [X, Y, k === 1 ? R : R.map(v => v * k), I, U];
-  }
   // 点の列を、太さのある帯にして g に足す
-  function band(g, X, Y, R, lim) {
-    const N = X.length, off = (i, j) => lim && (Math.max(X[i] + R[i], X[j] + R[j]) < lim[0] || Math.max(Y[i] + R[i], Y[j] + R[j]) < lim[1] || Math.min(X[i] - R[i], X[j] - R[j]) > lim[2] || Math.min(Y[i] - R[i], Y[j] - R[j]) > lim[3]), dot = i => { if (off(i, i)) return; g.moveTo(X[i] + R[i], Y[i]); g.arc(X[i], Y[i], R[i], 0, Math.PI * 2); };
+  function band(g, X, Y, R) {
+    const N = X.length, dot = i => { g.moveTo(X[i] + R[i], Y[i]); g.arc(X[i], Y[i], R[i], 0, Math.PI * 2); };
     dot(0);
     if (N < 2) return;
     dot(N - 1);
@@ -133,15 +127,14 @@ T.ink = (function () {
     }
     J.push(null);
     for (let i = 0; i < N - 1; i++) {
-      if (off(i, i + 1)) continue;
       const u = J[i] || D[i], v = J[i + 1] || D[i], r = R[i], q = R[i + 1];
       g.moveTo(X[i] + u[1] * r, Y[i] - u[0] * r); g.lineTo(X[i + 1] + v[1] * q, Y[i + 1] - v[0] * q); g.lineTo(X[i + 1] - v[1] * q, Y[i + 1] + v[0] * q); g.lineTo(X[i] - u[1] * r, Y[i] + u[0] * r); g.closePath();
     }
   }
   /* 傾きで描く筆の形。しずく(腹の丸・穂先の丸・その両側の接線)を線にそって動かした跡。
      進む向きに直角な左右のはし(しずくのいちばん外の点)をつないだ帯と、両端・曲がり角に置くしずくで作る。どれも同じ向きに回す(重なっても穴があかない) */
-  function tuft(st, k = 1, from = 0, open = false, gap = 1.2, lim = null) {
-    const w = st.w, H = st.h, V = st.y, g = new Path2D(), [X, Y, R, I, U] = lim ? trailOf(st.p, st.f, w, k, from, open, gap) : trail(st.p, st.f, w * k, from, open, gap), N = X.length, m = H.length / 2;
+  function tuft(st, from = 0, open = false) {
+    const w = st.w, H = st.h, V = st.y, g = new Path2D(), [X, Y, R, I, U] = trail(st.p, st.f, w, from, open), N = X.length, m = H.length / 2;
     const get = (i, F) => { const j = Math.min(m - 1, Math.floor(i)), a = F(j); return a + (F(Math.min(m - 1, j + 1)) - a) * (i - j); };
     const B = [], C = [], P = [], Q = []; // 腹・穂先の真ん中、左右のはし
     for (let i = 0; i < N; i++) {
@@ -150,9 +143,8 @@ T.ink = (function () {
       P.push(s + d >= 0 ? [b[0] + n[0] * R[i], b[1] + n[1] * R[i]] : [c[0] + n[0] * R[i] * TIP, c[1] + n[1] * R[i] * TIP]);
       Q.push(s - d <= 0 ? [b[0] - n[0] * R[i], b[1] - n[1] * R[i]] : [c[0] - n[0] * R[i] * TIP, c[1] - n[1] * R[i] * TIP]);
     }
-    const far = (...q) => lim && (q.every(v => v[0] < lim[0]) || q.every(v => v[1] < lim[1]) || q.every(v => v[0] > lim[2]) || q.every(v => v[1] > lim[3]));
-    const face = (...q) => { let a = 0; const n = q.length; for (let i = 0; i < n; i++) { const u = q[i], v = q[(i + 1) % n]; a += u[0] * v[1] - v[0] * u[1]; } if (Math.abs(a) < 1e-4 || far(...q)) return; if (a < 0) q.reverse(); g.moveTo(q[0][0], q[0][1]); for (let i = 1; i < n; i++) g.lineTo(q[i][0], q[i][1]); g.closePath(); };
-    const dot = (c, r) => { if (far([c[0] - r, c[1] - r], [c[0] + r, c[1] + r])) return; g.moveTo(c[0] + r, c[1]); g.arc(c[0], c[1], r, 0, Math.PI * 2); };
+    const face = (...q) => { let a = 0; const n = q.length; for (let i = 0; i < n; i++) { const u = q[i], v = q[(i + 1) % n]; a += u[0] * v[1] - v[0] * u[1]; } if (Math.abs(a) < 1e-4) return; if (a < 0) q.reverse(); g.moveTo(q[0][0], q[0][1]); for (let i = 1; i < n; i++) g.lineTo(q[i][0], q[i][1]); g.closePath(); };
+    const dot = (c, r) => { g.moveTo(c[0] + r, c[1]); g.arc(c[0], c[1], r, 0, Math.PI * 2); };
     const drop = i => { // しずく1つ
       const b = B[i], c = C[i], r = R[i], q = r * TIP, x = b[0] - c[0], y = b[1] - c[1], L = Math.hypot(x, y);
       dot(b, r);
@@ -190,7 +182,7 @@ T.ink = (function () {
     }
   }
   // 太さの変わる線の形(傾きのある筆・ないもの)
-  const body = (st, k = 1, from = 0, open = false, gap = 1.2, lim = null) => st.h ? tuft(st, k, from, open, gap, lim) : sweep(st.p, st.f, st.w * k, from, open, gap, lim);
+  const body = (st, from = 0, open = false) => st.h ? tuft(st, from, open) : sweep(st.p, st.f, st.w, from, open);
   // 書き終えた線の形は、覚えておいて使いまわす(点の列ごと。めくる写しの線も同じ点の列を使う)
   const shapes = new WeakMap();
   // リードペンの形: 右上がり 45° のペン先(長さ w)を、線にそって動かした跡。四角は全部同じ向きに回す
@@ -210,42 +202,69 @@ T.ink = (function () {
     }
     return g;
   }
-  const EDGE = 0.25; // にじみの丸のふちのゆがみ(半径に対する割合)
-  const pool = (st, i) => [st.p[2 * i] + (st.h ? st.h[2 * i] * st.w / 100 * (1 - FORE) : 0), st.p[2 * i + 1] + (st.h ? st.h[2 * i + 1] * st.w / 100 * (1 - FORE) : 0)]; // にじみの丸の真ん中(筆の腹)
-  const soaked = (st, i, x, y, r) => { const c = pool(st, i); return st.b[i] > 0 && Math.hypot(c[0] - x, c[1] - y) <= r + st.b[i] * (1 + EDGE) * st.w / 100; }; // 消しゴムの丸に、にじみが触れているか
-  const shrink = (st, i, x, y, r) => { if (!soaked(st, i, x, y, r)) return st.b[i]; const c = pool(st, i), v = Math.floor((Math.hypot(c[0] - x, c[1] - y) - r) / (1 + EDGE) / st.w * 100); return v > st.f[i] * 0.42 ? v : 0; }; // 消した丸に届かない大きさまで縮める
-  // 消しゴムがにじみだけに触れたとき: 触れた所のにじみを縮める(線はそのまま)
-  const rinse = (st, x, y, r) => { if (!st.b) return null; const b = st.b.map((v, i) => shrink(st, i, x, y, r)); return b.some((v, i) => v !== st.b[i]) ? [Object.assign({}, st, { p: st.p.slice(), b })] : null; };
-  // にじみの形。s: 大きさ(重ねる層ごとに変える)、age: ages の中身、now: いま
-  function bloom(st, s, age, now, lim) {
-    const g = new Path2D(), w = st.w / 100, M = 10;
-    for (let i = 0; i < st.b.length; i++) {
-      const b = st.b[i];
-      if (!b) continue;
-      const [cx, cy] = pool(st, i), far = w * Math.max(b, st.f[i]) * 1.3; // 範囲の外は、計算しない
-      if (lim && (cx + far < lim[0] || cy + far < lim[1] || cx - far > lim[2] || cy - far > lim[3])) continue;
-      const x = age ? Math.max(0, Math.min(1, ((age.at ? age.at[i] : now - age.lag) - age.ts[i]) / (SOAK.ms || 1))) : 1, grow = 1 - Math.pow(1 - x, 2.4), in0 = st.f[i] * 0.42, r = w * (in0 + (b - in0) * grow) * s;
-      if (!grow) continue;
-      const q = []; // ふちをふぞろいに(広がるほど大きくゆがむ)
-      for (let k = 0; k < M; k++) { const a = k / M * Math.PI * 2, v = r * (1 + (hash(b + k * 1.7, st.f[i] + s * 10) - 0.5) * 2 * EDGE * grow); q.push([cx + Math.cos(a) * v, cy + Math.sin(a) * v]); }
-      const mid = k => [(q[k % M][0] + q[(k + 1) % M][0]) / 2, (q[k % M][1] + q[(k + 1) % M][1]) / 2];
-      g.moveTo(...mid(0));
-      for (let k = 1; k <= M; k++) g.quadraticCurveTo(...q[k % M], ...mid(k));
-      g.closePath();
+  function shape(st) { return byLine(shapes, st, () => st.t === 'r' ? nib(st.p, st.w) : body(st)); }
+  // 点の列ごとに覚えておく。線が変わっていたら、make で作り直す
+  function byLine(map, st, make) {
+    const p = st.p, n = p.length, was = map.get(p), key = [n, p[0], p[1], p[n - 2], p[n - 1], st.w, st.f ? st.f.length : 0, st.q || 0].join();
+    if (was && was.key === key && was.f === st.f) return was.v;
+    const v = make();
+    map.set(p, { key, f: st.f, v });
+    return v;
+  }
+  /* 水彩の丸を置く所。S(seed)に続きを足していく。S.D: 丸の列 [x, y, 半径, 番号(模様を選ぶ), 点の番号(端数つき)]。
+     置く所は、線のはじめからの長さで決まる(途中を消しても、残った所の丸は動かない。st.q: 消された分の長さ)。
+     open: まだ形の決まらない終わりの所には置かない(書いている間。最後の点の手前の真ん中まで) */
+  const paceOf = w => Math.max(0.4, w * PACE);
+  function seed(p, f, w, q = 0) { const g = paceOf(w); return { x: p[0], y: p[1], r: w * f[0] / 200, at: 0, i: 0, s: q, k: Math.ceil(q / g), D: [] }; }
+  function dabs(S, p, f, w, open) {
+    const n = p.length / 2, g = paceOf(w), F = i => w / 200 * (f[i] === undefined ? f[f.length - 1] : f[i]);
+    const go = (x, y, r, at) => {
+      const L = Math.hypot(x - S.x, y - S.y);
+      for (; L && S.k * g <= S.s + L; S.k++) { const t = (S.k * g - S.s) / L; S.D.push([S.x + (x - S.x) * t, S.y + (y - S.y) * t, S.r + (r - S.r) * t, S.k, S.at + (at - S.at) * t]); }
+      S.x = x; S.y = y; S.r = r; S.at = at; S.s += L;
+    };
+    if (n < (open ? 3 : 2)) return S;
+    if (!S.i) { const a = pull(p, 0), b = pull(p, 2); go((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (F(0) + F(1)) / 2, 0.5); S.i = 1; }
+    for (; S.i < n - (open ? 2 : 1); S.i++) { // path と同じ曲線
+      const i = S.i, a = pull(p, 2 * i), b = pull(p, 2 * i + 2), mx = S.x, my = S.y, mr = S.r, ex = (a[0] + b[0]) / 2, ey = (a[1] + b[1]) / 2, er = (F(i) + F(i + 1)) / 2;
+      const m = Math.min(24, Math.max(1, Math.ceil((Math.hypot(a[0] - mx, a[1] - my) + Math.hypot(ex - a[0], ey - a[1])) / 1.5)));
+      for (let j = 1; j <= m; j++) { const t = j / m, u = 1 - t, c = 2 * t * u; go(u * u * mx + c * a[0] + t * t * ex, u * u * my + c * a[1] + t * t * ey, u * u * mr + c * F(i) + t * t * er, i - 0.5 + t); }
     }
-    return g;
+    if (!open) go(p[2 * n - 2], p[2 * n - 1], F(n - 1), n - 1);
+    return S;
   }
-  const gapOf = st => st.t === 'a' ? Math.max(1.2, st.w * 0.16) : 1.2;
-  // k: 太さを何倍にした形か(水彩の、ふちと内側)
-  function shape(st, k = 1) {
-    const p = st.p, n = p.length, was = shapes.get(p), key = [n, p[0], p[1], p[n - 2], p[n - 1], st.w, st.f ? st.f.length : 0].join();
-    let o = was;
-    if (!o || o.key !== key || o.f !== st.f) shapes.set(p, o = { key, f: st.f, g: new Map() });
-    if (!o.g.has(k)) o.g.set(k, st.t === 'r' ? nib(p, st.w) : body(st, k, 0, false, gapOf(st)));
-    return o.g.get(k);
+  // 1本分の丸。両端には、はじめに置いた分・離すときの分を1つずつ足す(ごく短い線・点も見えるように)
+  const spots = new WeakMap(), ends = (p, f, w, last) => { const i = last ? p.length / 2 - 1 : 0; return [p[2 * i], p[2 * i + 1], w / 200 * (f[i] === undefined ? f[f.length - 1] : f[i]), last ? 7 : 3, i, 0.14]; }; // 6つめ: 幅のどれだけ分の濃さか
+  const dotsOf = st => byLine(spots, st, () => [ends(st.p, st.f, st.w), ...dabs(seed(st.p, st.f, st.w, st.q), st.p, st.f, st.w).D, ends(st.p, st.f, st.w, true)]);
+  // 丸の絵(濃さだけ)。ふちは紙の目のようにざらつき、中にも細かいむらがある。12 通りを、大きい絵と小さい絵で持つ
+  const BLOTS = 12, RIM = 1.08, FULL = 0.6; // RIM: ふちのはみ出しの分、絵は丸より大きい。FULL: 絵の中の平らな所の濃さ
+  const blots = [96, 40].map(N => ({ N, cv: null }));
+  function blot(N) {
+    let seed = 777;
+    const T = Float32Array.from({ length: 4096 }, () => (seed = (seed * 16807) % 2147483647) / 2147483647), mist = (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, e = a * a * (3 - 2 * a), f = b * b * (3 - 2 * b), k = i * 57 + j * 131; return (T[k & 4095] * (1 - e) + T[(k + 57) & 4095] * e) * (1 - f) + (T[(k + 131) & 4095] * (1 - e) + T[(k + 188) & 4095] * e) * f; }; // なめらかなむら(初めて使うときに待たせないよう、表から引く)
+    const cv = document.createElement('canvas'), x = (cv.width = N * BLOTS, cv.height = N, cv.getContext('2d')), img = x.createImageData(N * BLOTS, N);
+    for (let v = 0; v < BLOTS; v++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const a = ((i + 0.5) / N * 2 - 1) * RIM, b = ((j + 0.5) / N * 2 - 1) * RIM, d = Math.hypot(a, b);
+      if (d > RIM) continue;
+      const rough = (mist(a * 9 + v * 31 + 40, b * 9 + 40) - 0.5) * 0.1 + (mist(a * 17 + v * 17 + 90, b * 17 + 90) - 0.5) * 0.14, e = Math.max(0, Math.min(1, (1 + rough - d) / Math.max(0.03, 2 / N) + 0.5)); // ふち
+      const m = (0.92 + 0.16 * Math.min(1, d * d)) * (0.6 + 0.8 * mist(a * 6 + v * 23 + 60, b * 6 + 60)); // ふちに近いほど少し濃く(重ねたとき、幅の真ん中だけが濃くならないように)・中のむら
+      img.data[(j * N * BLOTS + v * N + i) * 4 + 3] = 255 * Math.min(1, e * m * FULL);
+    }
+    x.putImageData(img, 0, 0);
+    return cv;
   }
+  // 丸を1つ置く。z: ふくらみぐあい(1 = 全部)、k: 1 が何 px か
+  function dab(c, q, w, o, z, k) {
+    const r = q[2] * z, a = 1 - Math.pow(1 - DENSE * Math.max(BASE, o), q[5] || paceOf(w) / Math.max(0.1, 2 * r) * (0.75 + 0.5 * hash(q[3], 8))), b = blots[r * k * 2 > 44 ? 0 : 1], R = r * RIM; // 細いほど1つを濃く: 太さが変わっても、通った所の濃さは同じ。1つごとの濃さを変えて、さざ波のような筋を出す
+    if (!b.cv) b.cv = blot(b.N);
+    c.globalAlpha = Math.min(1, a / FULL);
+    c.drawImage(b.cv, Math.floor(hash(q[3], 3) * BLOTS) * b.N, 0, b.N, b.N, q[0] - R, q[1] - R, 2 * R, 2 * R);
+  }
+  const dens = st => st.o === undefined ? 1 : st.o, thin = st => Math.min(1, dens(st) / BASE);
+  // 濃さだけの絵に、色を付ける(四角の中)
+  function dye(c, st, x, y, w, h) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-in'; c.globalAlpha = 1; c.fillStyle = st.c; c.fillRect(x, y, w, h); c.globalCompositeOperation = 'source-over'; }
   // いちばん太い所の太さ
-  const girth = st => { let m = 100; if (st.h) { m = 0; for (let i = 0; i < st.f.length; i++) m = Math.max(m, st.f[i] + 2 * (1 - FORE) * Math.hypot(st.h[2 * i], st.h[2 * i + 1])); } else if (st.f) { m = 0; for (const v of st.f) if (v > m) m = v; } if (st.b) { let k = 0, o = 0; for (let i = 0; i < st.b.length; i++) { k = Math.max(k, st.b[i]); if (st.h) o = Math.max(o, Math.hypot(st.h[2 * i], st.h[2 * i + 1])); } m = Math.max(m, 2.5 * k + 2 * (1 - FORE) * o); } return (st.w || 1) * m / 100; };
+  const girth = st => { let m = 100; if (hang(st)) { m = 0; for (let i = 0; i < st.f.length; i++) m = Math.max(m, st.f[i] + 2 * (1 - FORE) * Math.hypot(st.h[2 * i], st.h[2 * i + 1])); } else if (st.f) { m = 0; for (const v of st.f) if (v > m) m = v; } return (st.w || 1) * m / 100; };
   // 線のはじめから、点 i と次の点の間の t(0〜1)の所までの、描いた曲線の長さ(破線を途中で消しても、残った所の切れ目が動かないように)
   function along(p, i, t) {
     const n = p.length / 2, at = [0]; // at[k]: 点 k のそばまでの長さ
@@ -320,7 +339,7 @@ T.ink = (function () {
     c.strokeStyle = c.fillStyle = at(speck(c, 'k2', st.c, 256, wax(0.27, 0.42)));
     ink();
   }
-  // 水彩: 別のキャンバスで1本分を作ってから、うすく重ねる。ふちが濃く、中は少し薄くてむらがある。重なりは掛け合わせで濃くなる
+  // 水彩: 別のキャンバスで1本分を作ってから重ねる。ほかの線との重なりは、掛け合わせで濃くなる
   let wash = null;
   let force = false; // 筆圧の分かるペンか(筆圧が変わるのを見てから)
   const dried = new Map(), DRY = 6e6; // 描き終えた水彩の絵(点の列 → { key, cv })。合わせて 6e6 px まで。古いものから捨てる
@@ -333,32 +352,20 @@ T.ink = (function () {
     c.drawImage(cv, 0, 0, w, h, X, Y, w, h);
     c.restore();
   };
-  // lim: キャンバスの、この四角(px)の中だけ描く(書いている間、ペン先のまわりだけ描きなおす)
-  function water(c, st, lim = [0, 0, c.canvas.width, c.canvas.height]) {
-    const p = st.p, m = c.getTransform(), b = reach(st), e = girth(st) * 0.65 + 1;
-    const X = Math.max(lim[0], Math.floor(m.a * (b[0] - e) + m.e)), Y = Math.max(lim[1], Math.floor(m.d * (b[1] - e) + m.f)), w = Math.min(lim[2], Math.ceil(m.a * (b[2] + e) + m.e)) - X, h = Math.min(lim[3], Math.ceil(m.d * (b[3] + e) + m.f)) - Y;
+  function water(c, st) {
+    const p = st.p, m = c.getTransform(), b = reach(st), e = girth(st) * 0.6 + 1;
+    const X = Math.max(0, Math.floor(m.a * (b[0] - e) + m.e)), Y = Math.max(0, Math.floor(m.d * (b[1] - e) + m.f)), w = Math.min(c.canvas.width, Math.ceil(m.a * (b[2] + e) + m.e)) - X, h = Math.min(c.canvas.height, Math.ceil(m.d * (b[3] + e) + m.f)) - Y;
     if (!(w > 0 && h > 0)) return;
-    const age = st.age || ages.get(p), live = arguments.length > 2 || !!st.age, fr = v => Math.round((v - Math.floor(v)) * 64), key = live ? '' : [st.c, st.w, p.length, p[0], p[1], p[p.length - 2], p[p.length - 1], m.a, m.d, age ? age.step : '', fr(m.e), fr(m.f), w, h, X - Math.floor(m.e), Y - Math.floor(m.f)].join(), was = live ? null : dried.get(p);
-    if (was && was.key === key && was.f === st.f) { dried.delete(p); dried.set(p, was); lay(c, was.cv, w, h, X, Y, st.o); return; }
-    const keep = !live && w * h < DRY / 8;
-    if (!wash) wash = document.createElement('canvas').getContext('2d');
-    if (was) { dried.delete(p); dry -= was.cv.width * was.cv.height; }
-    const q = !keep ? wash : was ? was.cv.getContext('2d') : document.createElement('canvas').getContext('2d'), cv = q.canvas; // にじんでいる間は、同じキャンバスを描きなおす
+    const fr = v => Math.round((v - Math.floor(v)) * 64), key = [st.c, st.w, st.o, st.q, p.length, p[0], p[1], p[p.length - 2], p[p.length - 1], m.a, m.d, fr(m.e), fr(m.f), w, h, X - Math.floor(m.e), Y - Math.floor(m.f)].join(), was = dried.get(p);
+    if (was) { dried.delete(p); if (was.key === key && was.f === st.f) { dried.set(p, was); lay(c, was.cv, w, h, X, Y, thin(st)); return; } dry -= was.cv.width * was.cv.height; }
+    const keep = w * h < DRY / 8;
+    if (!keep && !wash) wash = document.createElement('canvas').getContext('2d');
+    const q = !keep ? wash : was ? was.cv.getContext('2d') : document.createElement('canvas').getContext('2d'), cv = q.canvas;
     cv.width = w; cv.height = h; // 毎回、線の大きさぴったりに作り直す(中身も消える)。大きいまま使い回すと、1本ごとに全体の写しができて重い
     q.setTransform(m.a, 0, 0, m.d, m.e - X, m.f - Y);
-    const part = live && [(X - m.e) / m.a - 1, (Y - m.f) / m.d - 1, (X + w - m.e) / m.a + 1, (Y + h - m.f) / m.d + 1];
-    const fill = k => { if (p.length > 2 || st.h) { q.fill(part ? body(st, k, 0, false, gapOf(st), part) : shape(st, k)); return; } q.beginPath(); q.arc(p[0], p[1], st.w * 0.6 * st.f[0] / 100 * k, 0, Math.PI * 2); q.fill(); };
-    q.fillStyle = st.c;
-    let x = st.b ? 1 : 0; // にじみの進みぐあい(最後に置いた所から)。進むほど、元の線は薄く・ふちはやわらかく
-    if (st.b) { const now = age && age.now || performance.now(); if (age) x = age.at ? (calm() ? 1 : 0) : Math.max(0, Math.min(1, (now - age.lag - age.ts[age.ts.length - 1]) / SOAK.ms)); for (const [s, o] of [[1, 0.12], [0.86, 0.14], [0.73, 0.16], [0.6, 0.18], [0.47, 0.2]]) { q.globalAlpha = o; q.fill(bloom(st, s, age, now, part)); } } // 外へ広がったにじみ(ふちほど薄い)
-    q.globalAlpha = 0.45 * (1 - 0.7 * x); fill(1.08);
-    q.globalAlpha = 1 - 0.62 * x; fill(1);
-    q.globalCompositeOperation = 'destination-out'; // 中をうすく
-    for (const [k, o] of [[0.9, 0.17], [0.74, 0.18]]) { q.globalAlpha = o * (1 - 0.8 * x); fill(k); }
-    const pat = speck(wash, 'a', '#000000', 256, (i, j, soft) => 0.36 * step(soft(i, j, 9, 0) * 0.6 + soft(i, j, 21, 900) * 0.4, 0.3, 0.78));
-    if (pat.setTransform) pat.setTransform(new DOMMatrix().scale(0.55));
-    q.globalAlpha = 1; q.fillStyle = pat; q.fillRect(b[0] - e, b[1] - e, b[2] - b[0] + 2 * e, b[3] - b[1] + 2 * e);
-    lay(c, cv, w, h, X, Y, st.o);
+    for (const d of dotsOf(st)) dab(q, d, st.w, dens(st), 1, m.a);
+    dye(q, st, 0, 0, w, h);
+    lay(c, cv, w, h, X, Y, thin(st));
     if (!keep) return;
     dried.set(p, { key, f: st.f, cv }); dry += w * h;
     for (const [k, v] of dried) { if (dry <= DRY) break; dried.delete(k); dry -= v.cv.width * v.cv.height; v.cv.width = v.cv.height = 0; } // 大きさを 0 にすると、Safari もすぐメモリを返す
@@ -446,13 +453,14 @@ T.ink = (function () {
   function near(st, x, y, r) {
     const b = bbox(st), p = st.p, f = st.f, hw = (st.w || 0) / 2, e = r + (f ? girth(st) / 2 : hw); // 線の太さの分も当たる
     if (x < b[0] - e || x > b[2] + e || y < b[1] - e || y > b[3] + e) return false;
-    if (st.h) for (let i = 0; i < f.length; i++) if (toDrop(st, i, x, y) <= r) return true;
-    if (p.length <= 2) return !st.h && Math.hypot(p[0] - x, p[1] - y) <= e;
+    const H = hang(st);
+    if (H) for (let i = 0; i < f.length; i++) if (toDrop(st, i, x, y) <= r) return true;
+    if (p.length <= 2) return !H && Math.hypot(p[0] - x, p[1] - y) <= e;
     for (let i = 0; i < p.length - 2; i += 2) {
       const ax = p[i], ay = p[i + 1], dx = p[i + 2] - ax, dy = p[i + 3] - ay;
       const L = dx * dx + dy * dy;
       const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0;
-      if (st.h) { if (t > 0 && t < 1) { const l = Math.sqrt(L), [o, w] = span(st, i / 2, t, dx / l, dy / l); if (Math.abs(((y - ay) * dx - (x - ax) * dy) / l - o) <= r + w) return true; } continue; }
+      if (H) { if (t > 0 && t < 1) { const l = Math.sqrt(L), [o, w] = span(st, i / 2, t, dx / l, dy / l); if (Math.abs(((y - ay) * dx - (x - ax) * dy) / l - o) <= r + w) return true; } continue; }
       if (Math.hypot(ax + t * dx - x, ay + t * dy - y) <= r + (f ? hw * (f[i / 2] + (f[i / 2 + 1] - f[i / 2]) * t) / 100 : hw)) return true;
     }
     return false;
@@ -461,14 +469,15 @@ T.ink = (function () {
   // 部分消し: 丸(x, y, 半径 r)に触れた所だけ線から取りのぞき、残りを別々の線にする。触れていなければ null
   // 切り口は点と点の間でも計算で出すので、消える長さが丸とぴったり合う。残った所の点は元のまま(形が変わらない)
   function cut(st, x, y, r) {
-    if (!near(st, x, y, r)) return rinse(st, x, y, r);
-    const p = st.p, f = st.f, out = [], r2 = v => Math.round(v * 100) / 100, F = (i, t, a = f, n = 1, o = 0) => Math.round(a[i * n + o] + (a[(i + 1) * n + o] - a[i * n + o]) * t), H = st.h, V = st.y, B = st.b;
-    let hw = (st.w || 0) / 2, R = r + hw, run = [], rf = [], rh = [], ry = [], rb = [], from = 0, hit = false, seg = false; // rf: 残す所の、点ごとの太さ。from: 残す所のはじまり(破線)
+    if (!near(st, x, y, r)) return null;
+    const p = st.p, f = st.f, out = [], r2 = v => Math.round(v * 100) / 100, F = (i, t, a = f, n = 1, o = 0) => Math.round(a[i * n + o] + (a[(i + 1) * n + o] - a[i * n + o]) * t), H = hang(st), V = st.y;
+    const long = st.t === 'd' || st.t === 'a'; // 線のはじめからの長さで描き方が決まる(破線の切れ目・水彩の丸)
+    let hw = (st.w || 0) / 2, R = r + hw, run = [], rf = [], rh = [], ry = [], from = 0, hit = false, seg = false; // rf: 残す所の、点ごとの太さ。from: 残す所のはじまり(破線)
     const flush = () => {
       let len = 0;
       for (let i = 2; i < run.length; i += 2) len += Math.hypot(run[i] - run[i - 2], run[i + 1] - run[i - 1]);
-      if (len >= 1) out.push(Object.assign({}, st, { p: run }, f ? { f: rf } : {}, H ? { h: rh } : {}, V ? { y: ry } : {}, B ? { b: rb } : {}, st.t === 'd' && from ? { q: r2((st.q || 0) + from) } : {})); // 点のような切れはしは残さない
-      run = []; rf = []; rh = []; ry = []; rb = [];
+      if (len >= 1) out.push(Object.assign({}, st, { p: run }, f ? { f: rf } : {}, H ? { h: rh } : {}, V ? { y: ry } : {}, long && from ? { q: r2((st.q || 0) + from) } : {})); // 点のような切れはしは残さない
+      run = []; rf = []; rh = []; ry = [];
     };
     for (let i = 0; i < p.length - 2; i += 2) {
       const ax = p[i], ay = p[i + 1], bx = p[i + 2], by = p[i + 3], L = Math.hypot(bx - ax, by - ay), k = i / 2;
@@ -481,15 +490,15 @@ T.ink = (function () {
       const e = Math.max(0, h - hw), half = st.t === 'm' ? Math.sqrt(Math.max(0, r * r - e * e)) : Math.sqrt(Math.max(0, R * R - h * h));
       const far = q => h > r + hw ? 0 : Math.sqrt(Math.max(0, (r + Math.max(q, hw)) ** 2 - h * h)); // 残った端のしずくが、丸の外に収まるまで
       const lo = Math.max(0, s - (sp ? far(sp[2]) : half)), hi = Math.min(L, s + (sp ? far(sp[3]) : half));
-      const keep = (...q) => { if (f) for (const t of q) { rf.push(F(k, t)); if (H) rh.push(F(k, t, H, 2, 0), F(k, t, H, 2, 1)); if (B) { const j = t === 1 ? k + 1 : k, z = t === 1 || !t ? B[j] : 0; rb.push(z ? shrink(st, j, x, y, r) : 0); } if (V) ry.push(Math.round(Math.floor(V[k] / 100) * (1 - t) + Math.floor(V[k + 1] / 100) * t) * 100 + Math.round(V[k] % 100 * (1 - t) + V[k + 1] % 100 * t)); } };
+      const keep = (...q) => { if (f) for (const t of q) { rf.push(F(k, t)); if (H) rh.push(F(k, t, H, 2, 0), F(k, t, H, 2, 1)); if (V) ry.push(Math.round(Math.floor(V[k] / 100) * (1 - t) + Math.floor(V[k + 1] / 100) * t) * 100 + Math.round(V[k] % 100 * (1 - t) + V[k + 1] % 100 * t)); } };
       if (hi - lo < 0.02) { if (!run.length) { run.push(ax, ay); keep(0); } run.push(bx, by); keep(1); continue; }
       hit = true;
       if (lo > 0) { if (!run.length) { run.push(ax, ay); keep(0); } run.push(r2(ax + ux * lo), r2(ay + uy * lo)); keep(lo / L); }
       flush();
-      if (hi < L) { run.push(r2(ax + ux * hi), r2(ay + uy * hi), bx, by); keep(hi / L, 1); if (st.t === 'd') from = along(p, k, hi / L); }
+      if (hi < L) { run.push(r2(ax + ux * hi), r2(ay + uy * hi), bx, by); keep(hi / L, 1); if (long) from = along(p, k, hi / L); }
     }
     if (!seg) return Math.hypot(p[0] - x, p[1] - y) <= R ? [] : null; // 点
-    if (!hit) return rinse(st, x, y, r);
+    if (!hit) return null;
     flush();
     return out;
   }
@@ -644,6 +653,7 @@ T.ink = (function () {
     return st;
   }
 
+  const spill = on => { if (on.M) { on.M.canvas.width = on.M.canvas.height = 0; on.M = null; } }; // 水彩の、ためた絵を捨てる(大きさを 0 にすると、Safari もすぐメモリを返す)
   class Layer {
     constructor(page, opt = {}) {
       this.page = page;
@@ -700,6 +710,7 @@ T.ink = (function () {
     // 書く場所の位置を測りなおして、全部描きなおす
     layout() {
       if (this.a) { this.stale = true; return; } // 書いている途中は動かさない(書き終わってから)
+      this.rest();
       this.stale = false;
       // 長さはページの中の長さ(拡大する前)で持つ。z = 画面の上での倍率(手帳の中で拡大しているとき 1 より大きい)
       const r = this.page.getBoundingClientRect();
@@ -764,6 +775,7 @@ T.ink = (function () {
       for (const g of this.regions.concat(this.xregions || [])) {
         let arr = T.store.peek('ink:' + g.key);
         if (!arr || !arr.length || !g.s) continue;
+        if (this.glow) arr = arr.filter(st => st !== this.glow.hide); // まだ上のキャンバスでふくらんでいる
         if (box) arr = arr.filter(st => { const b = this.boxOf(g, st); return b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1]; });
         c.setTransform(this.dpr * g.s, 0, 0, this.dpr * g.s, this.dpr * g.x, this.dpr * g.y);
         drawAll(c, arr, g.s);
@@ -775,7 +787,7 @@ T.ink = (function () {
     boxOf(g, st, p) {
       let b = p ? [Infinity, Infinity, -Infinity, -Infinity] : reach(st);
       if (p) for (let i = 0; i < p.length; i += 2) { const q = pull(p, i); b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }
-      const m = (p && (st.h || st.b) ? girth(st) * 1.1 + st.w * 0.4 : p && st.f ? st.w * FAT : girth(st)) * 0.6 * g.s + 2;
+      const m = (p && hang(st) ? girth(st) * 1.1 + st.w * 0.4 : p && st.f ? st.w * FAT : girth(st)) * 0.6 * g.s + 2;
       return [g.x + b[0] * g.s - m, g.y + b[1] * g.s - m, g.x + b[2] * g.s + m, g.y + b[3] * g.s + m];
     }
     shows(b) { return b[0] < this.cv.width / this.dpr && b[2] > 0 && b[1] < this.cv.height / this.dpr && b[3] > 0; }
@@ -839,6 +851,7 @@ T.ink = (function () {
 
     down(e) {
       if (e.button > 0) return;
+      if (!this.a) for (const l of layers) l.rest();
       // なげなわ: 指でもペンでも囲む(ボタン・道具の窓の上は除く)
       if (T.state.tool === 'lasso' && this.isPage() && T.lasso && !this.a) {
         if (e.target.closest(CONTROLS) || e.target.closest('[data-nodraw]')) return;
@@ -894,22 +907,9 @@ T.ink = (function () {
         this.begin(e);
         this.press(e);
         this.feel(e);
-        if (type === 'water' && wetness()) { Object.assign(this.a, { age: { ts: [], at: [], lag: 0 }, dry: 1e9, wet: wetness() }); st.b = []; this.damp(); wake(); }
+        if (type === 'water') Object.assign(this.a, { S: seed(st.p, st.f, st.w), ts: [performance.now()], rt: performance.now() });
         this.tip();
       }
-    }
-    // 水彩: いま足した点に、にじみの丸を置くか決める(太さの 0.3 倍進むごとに1つ)
-    damp(end) {
-      const a = this.a, st = a.st, b = st.b;
-      if (!b) return;
-      const n = st.p.length;
-      if (b.length) a.dry += Math.hypot(st.p[n - 2] - st.p[n - 4], st.p[n - 1] - st.p[n - 3]);
-      const on = end || a.dry > st.w * a.fw / 100 * 0.3, R = a.fw / 2, pool = Math.max(0, 1 - (a.sp || 0) / 0.5); // pool: ゆっくりの所ほど水がたまる
-      a.run = (a.run || Math.random() * 99) + (b.length ? Math.hypot(st.p[n - 2] - st.p[n - 4], st.p[n - 1] - st.p[n - 3]) : 0) / st.w;
-      b.push(on ? Math.round(R * (1.15 + a.wet * (0.25 + 1.9 * Math.pow(mist(a.run / 1.1, 3), 1.6) + 0.35 * Math.random() + 0.4 * pool))) : 0); // 広がる所と広がらない所のむらを付ける
-      const now = performance.now();
-      a.age.ts.push(now); a.age.at.push(now); // at: 書いている間、点ごとに「どの時刻の広がりを見せているか」。少しずつ描きなおしても、範囲の境で食い違わない
-      if (on) a.dry = 0;
     }
     // 書きはじめ: 描く先(このページと、見開きのとなり)を1回だけ調べておく。tr は最近の点(先の見込みに使う)
     begin(e) {
@@ -943,6 +943,7 @@ T.ink = (function () {
         }
         a.tr.push([ev.timeStamp || e.timeStamp, ev.clientX, ev.clientY]);
         a.raw = [(x - a.g.x) / a.g.s, (y - a.g.y) / a.g.s];
+        if (a.S) a.rt = Math.min(performance.now(), ev.timeStamp || Infinity);
         this.press(ev);
         const p = this.loc(x, y, a.g), q = a.st.p, n = q.length;
         if (Math.abs(p[0] - q[n - 2]) + Math.abs(p[1] - q[n - 1]) < 0.8) continue;
@@ -950,7 +951,7 @@ T.ink = (function () {
         if (a.st.f) a.st.f.push(a.fw);
         if (a.st.h) a.st.h.push(...a.hv);
         if (a.st.y) a.st.y.push(a.yv);
-        this.damp();
+        if (a.S) a.ts.push(a.rt);
         this.feel(ev);
       }
       if (a.erase) { this.wiped(); return; }
@@ -962,7 +963,7 @@ T.ink = (function () {
       const [l, g, from] = on, c = l.ctx, k = l.dpr;
       c.setTransform(k * g.s, 0, 0, k * g.s, k * g.x, k * g.y);
       c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = st.c; c.lineWidth = st.w;
-      if (st.f) c.fill(body(st, 1, from, true)); else { path(c, st.p, from, true); c.stroke(); }
+      if (st.f) c.fill(body(st, from, true)); else { path(c, st.p, from, true); c.stroke(); }
       c.setTransform(1, 0, 0, 1, 0, 0);
       on[2] = st.p.length / 2 - 2;
     }
@@ -980,16 +981,16 @@ T.ink = (function () {
       if (!l) { a.t0 = t; a.gone = 0; } else if (d) { const m = 1 - Math.exp(-d / 5), w = [e.clientX - l[1], e.clientY - l[2]].map(v => v / this.z / d); a.gone += d; a.dir = (a.dir || [0, 0]).map((v, i) => v + (w[i] - v) * m); } // 進んだ長さ・いまの向き(5px くらいでならす)
       const lie = tilt && V.lean(lean, l ? a.sp || 0 : 0.3, l && a.gone > 6 ? (a.sp || 0) / Math.max(0.02, a.gone / (t - a.t0)) : 1);
       const to = Math.max(V.min, Math.min(V.max, a.force ? V.force(a.force) : lie ? lie[0] : l ? V.speed(a.sp || 0) : V.first)) * 100;
-      a.fr = l ? a.fr + (to - a.fr) * (1 - Math.exp(-Math.max(1, dt) / (a.force ? 14 : 30))) : to;
+      a.fr = l ? a.fr + (to - a.fr) * (1 - Math.exp(-Math.max(1, dt) / (a.force ? 14 : a.S ? 80 : 30))) : to; // 水彩は、傾きの細かい揺れを拾わない(帯の幅がそろう)
       // 進んだ長さに対して太さが変わりすぎると、端に丸いこぶが出る。1px 進むごとの半径の変化を 0.4px までに
       const most = l && (a.st.p.length > 2 || d > 0.5) ? 80 / a.st.w * d : Infinity;
       a.fw = Math.round(l ? Math.max(a.fw - most, Math.min(a.fw + most, a.fr)) : a.fr);
-      if (tilt && (a.st.h || !l)) { // 穂の向きと長さ。揺れをならし、太さと同じ決まりで、進んだ分だけ変える
+      if (lie && lie.length > 1 && (a.st.h || !l)) { // 穂の向きと長さ。揺れをならし、太さと同じ決まりで、進んだ分だけ変える
         const h = [Math.cos(e.azimuthAngle), Math.sin(e.azimuthAngle)].map((v, i) => (v * Math.min(1, lean / 0.15) * (1 - LAG) + (a.dir ? a.dir[i] : 0) * LAG) * lie[1] * 100), k = 1 - Math.exp(-Math.max(1, dt) / 40);
         a.hr = l ? a.hr.map((v, i) => v + (h[i] - v) * k) : h;
         const go = a.hv && a.hr.map((v, i) => v - a.hv[i]), g = go && Math.hypot(...go), c = g > most * 0.8 ? most * 0.8 / g : 1;
         a.hv = (l ? a.hv.map((v, i) => v + go[i] * c) : a.hr).map(Math.round);
-        if (a.type === 'brush') { // かすれ具合: 速く動かしたところだけ
+        { // かすれ具合: 速く動かしたところだけ
           a.yr = l ? a.yr + (Math.max(0, Math.min(1, ((a.sp || 0) - 0.6) / 0.9)) - a.yr) * (1 - Math.exp(-d / 9)) : 0;
           if (!l) a.y0 = Math.floor(hash(e.clientX, e.clientY) * 600); // 線ごとに、筋の出方を変える
           a.yv = (a.y0 + Math.round(a.gone / a.g.s / a.st.w * 10)) * 100 + Math.min(99, Math.round(a.yr * 100)); // 下2けた: かすれ具合、その上: はじめからの距離(太さの 1/10 きざみ)
@@ -1010,29 +1011,24 @@ T.ink = (function () {
       a.st.o = Math.round(Math.max(0.1, Math.min(1, a.base.o * (1 - 0.4 * tl) * (0.6 + 0.8 * pr))) * 100) / 100;
     }
     // 書いている線を、窓に毎回描きなおす。more: 少し先の見込み(線には残さない)
-    // ペン・万年筆・筆ペン: ページのキャンバスに移した所の続きだけ。マーカー・水彩・色鉛筆・クレヨン・破線: 線全体(重なりが濃くならないように。窓は線に合わせて広げる)
-    tip(more = [], soak = false) { // soak: にじみを広げるための描きなおし(まだ広がっている所も描く)
-      const a = this.a, st = a.st, extra = () => (p.length - n) / 2;
-      a.more = more;
+    // ペン・万年筆・筆ペン: ページのキャンバスに移した所の続きだけ。マーカー・色鉛筆・クレヨン・破線: 線全体(重なりが濃くならないように。窓は線に合わせて広げる)
+    tip(more = []) {
+      const a = this.a, st = a.st;
+      clearTimeout(this.still);
+      if (more.length) this.still = setTimeout(() => { if (this.a === a) this.tip(); }, 34); // 動きが止まったら、見込みを引っこめる
+      if (a.S) { this.flow(a, more); return; }
       const q = st.p, n = q.length;
-      const p = q.concat(Math.hypot(a.raw[0] - q[n - 2], a.raw[1] - q[n - 1]) > 0.3 ? a.raw : [], more), f = st.f && st.f.concat(Array((p.length - n) / 2).fill(a.fw)), h = st.h && st.h.concat(...Array((p.length - n) / 2).fill(a.hv)), y = st.y && st.y.concat(Array((p.length - n) / 2).fill(a.yv)), b0 = st.b && { b: st.b.concat(Array(extra()).fill(0)), age: { ts: a.age.ts.concat(Array(extra()).fill(0)), at: a.age.at.concat(Array(extra()).fill(0)), lag: 0 } };
+      const p = q.concat(Math.hypot(a.raw[0] - q[n - 2], a.raw[1] - q[n - 1]) > 0.3 ? a.raw : [], more), f = st.f && st.f.concat(Array((p.length - n) / 2).fill(a.fw)), h = st.h && st.h.concat(...Array((p.length - n) / 2).fill(a.hv)), y = st.y && st.y.concat(Array((p.length - n) / 2).fill(a.yv));
       for (const on of a.on) {
         const [l, g] = on, box = () => l.boxOf(g, st, on[2] ? p.slice(Math.max(0, on[2] * 2 - 4)) : p); // 1つ手前から(pull はとなりの点も見る)
         let b = box();
-        // 水彩: 線全体を描きなおすと重いので、窓が同じなら、前のコマから変わった所(ペン先のまわり)だけ
-        const wet = f && under(st), end = i => l.boxOf(g, st.b ? Object.assign({}, st, { b: null }) : st, p.slice(Math.max(0, i - 4) * 2)), same = wet && on.win && on.win === l.win && l.holds(b), young = () => { const A = a.age, o = A.ts.findIndex((v, i) => A.at[i] - v < (SOAK.ms || 1)), i = o < 0 ? q.length / 2 - 1 : Math.max(o, a.wave || 0), j = Math.min(q.length / 2, i + Math.round(a.span || 12)), S = (v, m) => v && v.slice(m * i, m * j); if (l === this) { a.next = j < q.length / 2 ? j : 0; const z = calm() ? Infinity : performance.now(); b0.age.at.fill(z, i, j); A.at.fill(z, i, j); } return l.boxOf(g, Object.assign({}, st, { f: S(st.f, 1), h: S(st.h, 2), b: S(st.b, 1) }), q.slice(2 * i, 2 * j)); }, spot = same && soak ? young() : same && [on.end, end(on.n)].reduce((u, v) => [Math.min(u[0], v[0]), Math.min(u[1], v[1]), Math.max(u[2], v[2]), Math.max(u[3], v[3])]);
-        if (!same) { l.wipeLive(); on.win = null; }
+        l.wipeLive();
         if (!l.shows(b)) continue; // となりのページにかからない所は描かない
-        if ((!st.t || (f && !under(st))) && n / 2 - on[2] > 4 && (n / 2 - on[2] > 24 || !l.holds(b))) { this.settle(on, st); b = box(); }
+        if ((!st.t || f) && n / 2 - on[2] > 4 && (n / 2 - on[2] > 24 || !l.holds(b))) { this.settle(on, st); b = box(); }
         l.hold(b);
         const c = l.lctx, k = l.dpr;
         c.setTransform(k * g.s, 0, 0, k * g.s, k * (g.x - l.win[0]), k * (g.y - l.win[1]));
-        if (wet) {
-          const lim = spot ? spot.map((v, i) => i < 2 ? Math.max(0, Math.floor((v - l.win[i]) * k)) : Math.min([l.lv.width, l.lv.height][i - 2], Math.ceil((v - l.win[i - 2]) * k))) : [0, 0, l.lv.width, l.lv.height];
-          if (spot) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(lim[0], lim[1], lim[2] - lim[0], lim[3] - lim[1]); c.restore(); }
-          water(c, Object.assign({}, st, { p, f }, h && { h }, b0), lim);
-          on.win = l.win; on.n = n / 2; on.end = end(on.n);
-        } else if (f && p.length > 2) { c.fillStyle = st.c; c.fill(body({ p, f, h, y, w: st.w }, 1, on[2])); }
+        if (f && p.length > 2) { c.fillStyle = st.c; c.fill(body({ p, f, h, y, w: st.w }, on[2])); }
         else if (st.t || p.length <= 2) strokeOn(c, Object.assign({}, st, { p }), g.s);
         else {
           c.lineCap = 'butt'; c.lineJoin = 'round'; c.lineWidth = st.w; c.strokeStyle = c.fillStyle = st.c;
@@ -1042,9 +1038,58 @@ T.ink = (function () {
         c.setTransform(1, 0, 0, 1, 0, 0);
         l.wet = b;
       }
-      if (soak) { a.wave = a.next; return; } // 次は、その先の点から
-      clearTimeout(this.still);
-      if (more.length) this.still = setTimeout(() => { if (this.a === a) this.tip(); }, 34); // 動きが止まったら、見込みを引っこめる
+    }
+    /* 書いている水彩。ふくらみ終えた丸は、窓と同じ大きさの別のキャンバス(on.M)にためておき、ふくらんでいる丸だけを毎回のせなおす(同じ色なので、重ねる順は関係ない)。
+       だから、長い線でも・塗りつぶしても、1コマの手間は変わらない。まだふくらんでいれば、次のコマも描く(wake) */
+    flow(a, more = []) {
+      const st = a.st, q = st.p, n = q.length, now = performance.now(), T = calm() ? 0 : SWELL.ms, w = st.w, o = dens(st);
+      const p = q.concat(Math.hypot(a.raw[0] - q[n - 2], a.raw[1] - q[n - 1]) > 0.3 ? a.raw : [], more), f = st.f.concat(Array((p.length - n) / 2).fill(a.fw)), ts = a.ts.concat(p.length > n ? a.rt : [], Array(more.length / 2).fill(now));
+      a.more = more; a.shown = now;
+      dabs(a.S, q, st.f, w, true);
+      const D = a.S.D, tail = dabs(Object.assign({}, a.S, { D: [] }), p, f, w).D.concat([ends(p, f, w, true)]), born = d => { const i = Math.floor(d[4]), u = ts[Math.min(i, ts.length - 1)], v = ts[Math.min(i + 1, ts.length - 1)]; return u + (v - u) * (d[4] - i); };
+      const grow = d => { const x = T ? Math.min(1, Math.max(0, now - born(d)) / T) : 1; return NIB + (1 - NIB) * (1 - Math.pow(1 - x, 1.6)); };
+      let end = a.done || 0; // ここまでの丸は、ふくらみ終えた
+      while (end < D.length && now - born(D[end]) >= T) end++;
+      const young = [...(now - ts[0] >= T ? [] : [ends(q, st.f, w)]), ...D.slice(end), ...tail].map(d => [d, grow(d)]), fresh = [...(a.first || now - ts[0] < T ? [] : [ends(q, st.f, w)]), ...D.slice(a.done || 0, end)];
+      a.first = a.first || now - ts[0] >= T; a.done = end;
+      for (const on of a.on) {
+        const [l, g] = on, at = Math.max(0, (on.n || 0) - 4), b = l.boxOf(g, st, p.slice(at * 2)), all = on.all = on.all ? union([on.all, b]) : b, k = l.dpr;
+        on.n = n / 2;
+        if (!l.shows(all)) continue; // となりのページにかからない所は描かない
+        let spot = null;
+        if (!on.M || on.win !== l.win || !l.holds(all)) { // 窓を広げる・動かす。ためた分は、ずらして写す
+          if (!l.holds(all)) { l.wipeLive(); l.hold(all); }
+          const v = l.lv, M = document.createElement('canvas'), c = (M.width = v.width, M.height = v.height, M.getContext('2d'));
+          if (on.M) c.drawImage(on.M.canvas, Math.round((on.win[0] - l.win[0]) * k), Math.round((on.win[1] - l.win[1]) * k));
+          spill(on); on.M = c; on.win = l.win; spot = [0, 0, v.width, v.height];
+        }
+        const c = l.lctx, M = on.M, W = l.lv.width, H = l.lv.height, tf = [k * g.s, 0, 0, k * g.s, k * (g.x - l.win[0]), k * (g.y - l.win[1])];
+        const area = l => { const e = [Infinity, Infinity, -Infinity, -Infinity]; for (const [d, z] of l) { const r = d[2] * z * RIM; e[0] = Math.min(e[0], d[0] - r); e[1] = Math.min(e[1], d[1] - r); e[2] = Math.max(e[2], d[0] + r); e[3] = Math.max(e[3], d[1] + r); } return e.map((v, i) => i < 2 ? Math.max(0, Math.floor(v * tf[0] + tf[4 + i]) - 1) : Math.min([W, H][i - 2], Math.ceil(v * tf[0] + tf[2 + i]) + 1)); };
+        M.setTransform(...tf);
+        for (const d of fresh) dab(M, d, w, o, 1, tf[0]);
+        const z = area(young), was = on.box, u = spot || [was, z, fresh.length && area(fresh.map(d => [d, 1]))].filter(v => v && v[2] > v[0] && v[3] > v[1]).reduce((a, b) => a ? union([a, b]) : b, null);
+        on.box = z; l.wet = all;
+        if (!u) continue;
+        const X = u[0], Y = u[1], ww = u[2] - X, hh = u[3] - Y;
+        c.save(); // 変わった所だけ描きなおす
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.beginPath(); c.rect(X, Y, ww, hh); c.clip();
+        c.clearRect(X, Y, ww, hh);
+        c.globalAlpha = 1; c.drawImage(M.canvas, X, Y, ww, hh, X, Y, ww, hh);
+        c.setTransform(...tf);
+        for (const [d, z] of young) dab(c, d, w, o, z, tf[0]);
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.globalCompositeOperation = 'source-in'; c.globalAlpha = thin(st); c.fillStyle = st.c; c.fillRect(X, Y, ww, hh);
+        c.restore();
+      }
+      if (T && young.some(v => v[1] < 1)) wake();
+    }
+    // 書き終えたばかりの水彩を、ページのキャンバスに移す(ふくらみ終わったとき。次を書きはじめる・描きなおすときは、その場で)
+    rest() {
+      const a = this.glow;
+      if (!a) return;
+      for (const on of a.on) { const l = on[0]; l.glow = null; l.wipeLive(); l.pane(l.win[0], l.win[1]); spill(on); }
+      this.patch(a.key, [a.hide]);
     }
     wipeLive() {
       const b = this.wet, k = this.dpr, q = this.win;
@@ -1082,6 +1127,7 @@ T.ink = (function () {
       if (!a || a.pen || a.erase) return;
       this.a = null;
       this.clearLive();
+      if (a.on) a.on.forEach(spill);
       this.redraw();
     }
     // 途中で取り消された: 指の線は捨てる(2本指で拡大しはじめたときなど)。ペンと消しゴムはそこまでを残す
@@ -1091,6 +1137,7 @@ T.ink = (function () {
       if (a.pen || a.erase) { this.finish(); return; }
       this.a = null;
       this.clearLive();
+      if (a.on) a.on.forEach(spill);
       this.redraw();
     }
     finish() {
@@ -1098,25 +1145,30 @@ T.ink = (function () {
       this.a = null;
       if (a.pend) { if (this.stale) this.layout(); return; } // 動かさずに離した: ボタンとして働かせる
       this.ec.hidden = true;
-      this.clearLive();
+      const live = a.S && !calm() && !this.stale && { st: a.st, S: a.S, on: a.on, ts: a.ts, rt: a.rt, fw: a.fw, done: a.done, first: a.first, raw: [] }; // 離したあとも、ふくらみ終わるまで上のキャンバスで描く
+      if (live) clearTimeout(this.still); else { this.clearLive(); if (a.on) a.on.forEach(spill); }
       T.app.suppressClick();
       if (a.erase) {
         if (a.removed.length && !this.opt.noUndo) pushUndo({ t: 'erase', list: a.removed });
         if (!a.removed.length && a.locks.size && T.lasso) T.lasso.showKeys([...a.locks]); // ロックした線だけに触れた: 消えないわけが分かるように鍵を出す
       } else {
         const q = a.st.p, n = q.length, d = Math.hypot(a.raw[0] - q[n - 2], a.raw[1] - q[n - 1]);
-        if (d > (n > 2 ? 0.05 : 0.8)) { q.push(...a.raw.map(v => Math.round(v * 10) / 10)); if (a.st.f) a.st.f.push(a.fw); if (a.st.h) a.st.h.push(...a.hv); if (a.st.y) a.st.y.push(a.yv); this.a = a; this.damp(true); this.a = null; } // 間引いた最後の点も残す(離したときに、線の終わりが縮まないように)
+        if (d > (n > 2 ? 0.05 : 0.8)) { q.push(...a.raw.map(v => Math.round(v * 10) / 10)); if (a.st.f) a.st.f.push(a.fw); if (a.st.h) a.st.h.push(...a.hv); if (a.st.y) a.st.y.push(a.yv); if (a.S) a.ts.push(a.rt); } // 間引いた最後の点も残す(離したときに、線の終わりが縮まないように)
         if (a.st.y && !a.st.y.some(v => v % 100 > 2)) delete a.st.y;
         this.home(a);
         if (!a.g.cell && !this.opt.temp) rim(a.st, a.g.w / a.g.s, a.g.h / a.g.s, a.g.key);
-        if (a.st.b && !calm()) { Object.assign(a.age, { at: null, now: performance.now(), step: 0 }); ages.set(a.st.p, a.age); soaking.push({ key: a.g.key, st: a.st, age: a.age, end: a.age.ts[a.age.ts.length - 1] + SOAK.ms }); wake(); }
         const k = 'ink:' + a.g.key;
         const arr = T.store.peek(k) || [];
         arr.push(a.st);
         if (this.opt.temp) T.store.temp(k, arr); else T.store.set(k, arr);
         if (!this.opt.noUndo) pushUndo({ t: 'add', k, st: a.st });
         if (this.opt.onStroke) this.opt.onStroke();
-        this.patch(a.g.key, [a.st]);
+        if (live) {
+          Object.assign(live, { key: a.g.key, hide: a.st, raw: live.st.p.slice(-2), end: performance.now() + SWELL.ms });
+          for (const [l] of live.on) l.glow = live;
+          this.flow(live);
+          wake();
+        } else this.patch(a.g.key, [a.st]);
         return;
       }
       if (this.stale) this.layout();
@@ -1156,25 +1208,20 @@ T.ink = (function () {
     }
   }
 
-  /* にじみを進める。書いている水彩は、上のキャンバスで広げる。書き終えた線は、待っている順に、1回 8ms までで描きなおす(となりの線は、覚えた絵を使い回す)。
-     書いている間・めくっている間は、書き終えた線を止めておき、終わったら続きから広げる(書く遅れを出さない) */
-  let soaking = [], beat = 0, beatAt = 0, heavy = 0;
-  function wake() { if (!beat) { beatAt = performance.now(); beat = requestAnimationFrame(seep); } }
-  function seep() {
-    const t = performance.now(), dt = t - beatAt, live = [...layers].find(l => l.a && !l.a.erase), wet = live && live.a.st && live.a.st.b;
+  // 水彩のふくらみを、コマごとに進める(書いている線・書き終えたばかりの線)
+  let beat = 0;
+  function wake() { if (!beat) beat = requestAnimationFrame(swell); }
+  function swell() {
     beat = 0;
-    if (dt >= (live ? Math.max(50, heavy * 8) : Math.max(30, heavy * (heavy > 25 ? 8 : 4)))) { // 重いときは、間をあける
-      beatAt = t;
-      if (live || document.querySelector('.turnl')) for (const o of soaking) { o.age.lag += dt; o.age.now += dt; o.end += dt; }
-      else for (let n = soaking.length; n && performance.now() - t < 8; n--) {
-        const o = soaking.shift(), l = [...layers].find(l => l.regions.concat(l.xregions || []).some(g => g.key === o.key && g.s)), cur = l && (T.store.peek('ink:' + o.key) || []).find(s => s.p === o.st.p); // 途中で色などを変えると、同じ点の列の別の線になる
-        if (cur && t < o.end) { o.age.now = t; o.age.step++; soaking.push(o); } else ages.delete(o.st.p);
-        if (cur) l.patch(o.key, [o.st = cur]);
-      }
-      if (wet) { const a = live.a; live.tip(a.more, true); const ms = performance.now() - t; a.span = Math.max(5, Math.min(60, (a.span || 12) * (ms > 7 ? 0.6 : ms < 4 ? 1.4 : 1))); } // 1回に進める長さは、かかった時間で決める
-      heavy = performance.now() - t;
+    const now = performance.now();
+    for (const l of [...layers]) {
+      const a = l.a && l.a.S ? l.a : l.glow;
+      if (!a || a.on[0][0] !== l) continue;
+      if (a === l.glow && now >= a.end) l.rest();
+      else if (now - a.shown > 4) l.flow(a, a.more); // このコマで、ペンの動きに合わせて描いたばかりなら次へ
+      else wake();
+      if (l.glow) wake();
     }
-    if (soaking.length || wet) beat = requestAnimationFrame(seep);
   }
 
   // めくる写しに手書きを描く。src: 場所を測るページ(画面に組んであるもの)、dst: 写し、x0〜x1: 写す範囲(ページの左から)
@@ -1242,6 +1289,7 @@ T.ink = (function () {
   function marks() { for (const k of ['undo', 'redo']) { const b = document.querySelector(`.dock [data-act=${k}]`); if (b) b.classList.toggle('off', !can(k)); } } // 押せるものがないときは、ボタンをうすく
   function pushUndo(op) { undoList.push(op); if (undoList.length > 300) undoList.shift(); redoList = []; marks(); } // 新しく書いたら、「一つ進む」の先はなくなる
   function undo() {
+    layers.forEach(l => l.rest());
     const op = undoList.pop();
     if (!op) { T.toast('元に戻せる操作はありません'); return; }
     redoList.push(op);
@@ -1543,7 +1591,7 @@ T.ink = (function () {
     if (!easel) easel = document.createElement('canvas').getContext('2d');
     const c = easel, cv = c.canvas, k = 3, p = [], f = [], n = 40, W = { pen: 1.8, reed: 4.6, fountain: 2.4, brush: 3.6, dash: 1.8, pencil: 3, crayon: 5.5, water: 10, marker: 9 }[type], flat = type === 'marker' || type === 'water', m = W / 2 + 1.5;
     cv.width = w * k; cv.height = h * k;
-    for (let i = 0; i <= n; i++) { const t = i / n; p.push(m + (w - 2 * m) * t, h / 2 + Math.sin(t * Math.PI * (flat ? 2 : 4)) * (flat ? h * 0.12 : h * 0.24)); f.push(type === 'water' ? 40 + 75 * Math.sin(t * Math.PI * 1.6) ** 2 : type === 'brush' ? 25 + 150 * Math.sin(t * Math.PI * 2.5) ** 2 : 65 + 70 * Math.sin(t * Math.PI * 2.5) ** 2); }
+    for (let i = 0; i <= n; i++) { const t = i / n; p.push(m + (w - 2 * m) * t, h / 2 + Math.sin(t * Math.PI * (flat ? 2 : 4)) * (flat ? h * 0.12 : h * 0.24)); f.push(type === 'water' ? 100 : type === 'brush' ? 25 + 150 * Math.sin(t * Math.PI * 2.5) ** 2 : 65 + 70 * Math.sin(t * Math.PI * 2.5) ** 2); }
     c.setTransform(k, 0, 0, k, 0, 0);
     strokeOn(c, Object.assign({ c: color, w: W, p }, TAG[type] ? { t: TAG[type] } : {}, VARY[type] ? { f } : {}, OPACITY[type] ? { o: Math.min(1, OPACITY[type] / 100 + 0.1) } : {}), 1);
     if (samples.size > 60) samples.clear();
@@ -1551,5 +1599,5 @@ T.ink = (function () {
     return samples.get(key);
   }
 
-  return { sample, girth, refit, Layer, forPics, homes, markOld, oldYear, keptYear, fit, rim, undo, redo, can, writing, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _soak: SOAK, _live: () => [...layers].find(l => l.a), _draw: strokeOn, _cut: cut, _ahead: ahead };
+  return { sample, girth, refit, Layer, forPics, homes, markOld, oldYear, keptYear, fit, rim, undo, redo, can, writing, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _swell: SWELL, _live: () => [...layers].find(l => l.a), _draw: strokeOn, _cut: cut, _ahead: ahead };
 })();

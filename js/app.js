@@ -639,9 +639,8 @@
     const sw = T.ink.PALETTE.map(x => `<button class="sw${x === c.color ? ' on' : ''}" data-act="pcolor" data-c="${x}" style="background:${x}" aria-label="色 ${x}" aria-pressed="${x === c.color}"></button>`).join('') +
       `<button class="sw add${custom ? ' on' : ''}" data-act="pcustom" aria-label="自分の色を作る"${custom ? ` style="background:${c.color}"` : ''}><span>+</span></button>`;
     const op = !T.ink.OPACITY[t] ? '' : `<h4><span>不透明度</span><span class="mono opv">${c.op[t]}%</span></h4><input class="op" type="range" min="10" max="100" step="5" value="${c.op[t]}" aria-label="不透明度" style="--tr:${trackBg(c.color)}">`;
-    const wt = c.wet || 'full', wet = t !== 'water' ? '' : `<h4><span>にじみ</span></h4><div class="seg">${[['off', 'なし'], ['some', '少し'], ['full', 'たっぷり']].map(([k, l]) => `<button class="${wt === k ? 'on' : ''}" data-act="pwet" data-v="${k}" aria-pressed="${wt === k}"><span class="jp jpc">${l}</span></button>`).join('')}</div>`;
     return `<h4><span>種類</span></h4><div class="tys">${Object.keys(TY).map(ty).join('')}</div>` +
-      `<h4><span>太さ</span></h4>${sizesHtml(t, c.size[t] || 'm', c.color)}${op}${wet}` +
+      `<h4><span>太さ</span></h4>${sizesHtml(t, c.size[t] || 'm', c.color)}${op}` +
       `<h4><span>色</span><span>右下の + で自分の色</span></h4><div class="sws">${sw}</div>`;
   }
   function eraserHtml() {
@@ -1077,7 +1076,6 @@
         break;
       case 'size': setSize(el.dataset.s); break;
       case 'ptype': penSet(c => { c.type = el.dataset.v; }); break;
-      case 'pwet': penSet(c => { c.wet = el.dataset.v; }); break;
       case 'pcolor': case 'prec': useColor(el.dataset.c); if (a === 'prec') { pop.kind = 'pen'; fillPop(); } break;
       case 'pcustom': pop.kind = 'color'; fillPop(); break;
       case 'pcback': pop.kind = 'pen'; fillPop(); break;
