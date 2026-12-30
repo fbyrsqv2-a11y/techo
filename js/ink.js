@@ -211,16 +211,32 @@ T.ink = (function () {
     map.set(p, { key, f: st.f, v });
     return v;
   }
-  /* 水彩の丸を置く所。S(seed)に続きを足していく。S.D: 丸の列 [x, y, 半径, 番号(模様を選ぶ), 点の番号(端数つき)]。
+  /* 水彩の丸を置く所。S(seed)に続きを足していく。S.D: 丸の列 [x, y, 半径, 番号(模様を選ぶ), 点の番号(端数つき), (両端の分だけ)幅のどれだけ分の濃さか, 濃さ(share)]。S.P: その前に置いた丸。
      置く所は、線のはじめからの長さで決まる(途中を消しても、残った所の丸は動かない。st.q: 消された分の長さ)。
      open: まだ形の決まらない終わりの所には置かない(書いている間。最後の点の手前の真ん中まで) */
   const paceOf = w => Math.max(0.4, w * PACE);
+  /* 丸をどれだけの濃さで置くか(0〜1)。ペンがまだ近くにいる間に置いた丸の重なりを数えて、1回通った分を超えるなら、うすくする。
+     止まる・ゆっくり動く・急に曲がるだけでは濃くならず、離れてから戻ってきたときだけ、重なって濃くなる。
+     back(j): j こ前の丸 [丸, ふくらみ, 濃さ]。NEAR(半径に対して)より離れた所で数えるのをやめる(大きいと、折り返しの角がうすく抜ける) */
+  const NEAR = 0.55;
+  function share(d, z, w, back) {
+    const g = paceOf(w), r = Math.max(0.05, d[2] * z), e = g / (2 * r), far = Math.min(d[2], Math.max(1.2, (1 - (1 - NEAR) * z) * d[2])); // ふくらみはじめは、丸の半径ぜんぶの中で数える(細いペン先が、ふくらんだ所の上に濃く出ないように)
+    let sum = 0;
+    for (let j = 0; ; j++) {
+      const b = back(j);
+      if (!b) break;
+      const R = b[0][2] * b[1], L = Math.hypot(d[0] - b[0][0], d[1] - b[0][1]);
+      if (L > far + g / 2) break;
+      sum += b[2] * g / Math.max(0.1, 2 * R) * Math.max(0, Math.min(1, (Math.min(R, far) - L) / g + 0.5));
+    }
+    return Math.max(0, Math.min(1, Math.max(1, Math.min(far, r) / g + 0.5) + 0.15 - sum / e)); // まっすぐ進むときの重なり(far の中の丸の数と、この丸)まで。0.15 は曲がりの分のゆとり
+  }
   function seed(p, f, w, q = 0) { const g = paceOf(w); return { x: p[0], y: p[1], r: w * f[0] / 200, at: 0, i: 0, s: q, k: Math.ceil(q / g), D: [] }; }
   function dabs(S, p, f, w, open) {
     const n = p.length / 2, g = paceOf(w), F = i => w / 200 * (f[i] === undefined ? f[f.length - 1] : f[i]);
     const go = (x, y, r, at) => {
       const L = Math.hypot(x - S.x, y - S.y);
-      for (; L && S.k * g <= S.s + L; S.k++) { const t = (S.k * g - S.s) / L; S.D.push([S.x + (x - S.x) * t, S.y + (y - S.y) * t, S.r + (r - S.r) * t, S.k, S.at + (at - S.at) * t]); }
+      for (; L && S.k * g <= S.s + L; S.k++) { const t = (S.k * g - S.s) / L, d = [S.x + (x - S.x) * t, S.y + (y - S.y) * t, S.r + (r - S.r) * t, S.k, S.at + (at - S.at) * t, 0, 1], D = S.D, P = S.P || [], N = D.length; d[6] = share(d, 1, w, j => { const b = j < N ? D[N - 1 - j] : P[P.length - 1 - j + N]; return b && [b, 1, b[6]]; }); if (d[6] > 0.02) D.push(d); }
       S.x = x; S.y = y; S.r = r; S.at = at; S.s += L;
     };
     if (n < (open ? 3 : 2)) return S;
@@ -234,7 +250,7 @@ T.ink = (function () {
     return S;
   }
   // 1本分の丸。両端には、はじめに置いた分・離すときの分を1つずつ足す(ごく短い線・点も見えるように)
-  const spots = new WeakMap(), ends = (p, f, w, last) => { const i = last ? p.length / 2 - 1 : 0; return [p[2 * i], p[2 * i + 1], w / 200 * (f[i] === undefined ? f[f.length - 1] : f[i]), last ? 7 : 3, i, 0.14]; }; // 6つめ: 幅のどれだけ分の濃さか
+  const spots = new WeakMap(), ends = (p, f, w, last) => { const i = last ? p.length / 2 - 1 : 0; return [p[2 * i], p[2 * i + 1], w / 200 * (f[i] === undefined ? f[f.length - 1] : f[i]), last ? 7 : 3, i, 0.14, 1]; };
   const dotsOf = st => byLine(spots, st, () => [ends(st.p, st.f, st.w), ...dabs(seed(st.p, st.f, st.w, st.q), st.p, st.f, st.w).D, ends(st.p, st.f, st.w, true)]);
   // 丸の絵(濃さだけ)。ふちは紙の目のようにざらつき、中にも細かいむらがある。12 通りを、大きい絵と小さい絵で持つ
   const BLOTS = 12, RIM = 1.08, FULL = 0.6; // RIM: ふちのはみ出しの分、絵は丸より大きい。FULL: 絵の中の平らな所の濃さ
@@ -253,9 +269,9 @@ T.ink = (function () {
     x.putImageData(img, 0, 0);
     return cv;
   }
-  // 丸を1つ置く。z: ふくらみぐあい(1 = 全部)、k: 1 が何 px か
-  function dab(c, q, w, o, z, k) {
-    const r = q[2] * z, a = 1 - Math.pow(1 - DENSE * Math.max(BASE, o), q[5] || paceOf(w) / Math.max(0.1, 2 * r) * (0.75 + 0.5 * hash(q[3], 8))), b = blots[r * k * 2 > 44 ? 0 : 1], R = r * RIM; // 細いほど1つを濃く: 太さが変わっても、通った所の濃さは同じ。1つごとの濃さを変えて、さざ波のような筋を出す
+  // 丸を1つ置く。z: ふくらみぐあい(1 = 全部)、k: 1 が何 px か、u: 濃さ
+  function dab(c, q, w, o, z, k, u = q[6]) {
+    const r = q[2] * z, a = 1 - Math.pow(1 - DENSE * Math.max(BASE, o), u * (q[5] || paceOf(w) / Math.max(0.1, 2 * r) * (0.75 + 0.5 * hash(q[3], 8)))), b = blots[r * k * 2 > 44 ? 0 : 1], R = r * RIM; // 細いほど1つを濃く: 太さが変わっても、通った所の濃さは同じ。1つごとの濃さを変えて、さざ波のような筋を出す
     if (!b.cv) b.cv = blot(b.N);
     c.globalAlpha = Math.min(1, a / FULL);
     c.drawImage(b.cv, Math.floor(hash(q[3], 3) * BLOTS) * b.N, 0, b.N, b.N, q[0] - R, q[1] - R, 2 * R, 2 * R);
@@ -1046,12 +1062,14 @@ T.ink = (function () {
       const p = q.concat(Math.hypot(a.raw[0] - q[n - 2], a.raw[1] - q[n - 1]) > 0.3 ? a.raw : [], more), f = st.f.concat(Array((p.length - n) / 2).fill(a.fw)), ts = a.ts.concat(p.length > n ? a.rt : [], Array(more.length / 2).fill(now));
       a.more = more; a.shown = now;
       dabs(a.S, q, st.f, w, true);
-      const D = a.S.D, tail = dabs(Object.assign({}, a.S, { D: [] }), p, f, w).D.concat([ends(p, f, w, true)]), born = d => { const i = Math.floor(d[4]), u = ts[Math.min(i, ts.length - 1)], v = ts[Math.min(i + 1, ts.length - 1)]; return u + (v - u) * (d[4] - i); };
+      const D = a.S.D, tail = dabs(Object.assign({}, a.S, { D: [], P: a.S.D }), p, f, w).D.concat([ends(p, f, w, true)]), born = d => { const i = Math.floor(d[4]), u = ts[Math.min(i, ts.length - 1)], v = ts[Math.min(i + 1, ts.length - 1)]; return u + (v - u) * (d[4] - i); };
       const grow = d => { const x = T ? Math.min(1, Math.max(0, now - born(d)) / T) : 1; return NIB + (1 - NIB) * (1 - Math.pow(1 - x, 1.6)); };
       let end = a.done || 0; // ここまでの丸は、ふくらみ終えた
       while (end < D.length && now - born(D[end]) >= T) end++;
-      const young = [...(now - ts[0] >= T ? [] : [ends(q, st.f, w)]), ...D.slice(end), ...tail].map(d => [d, grow(d)]), fresh = [...(a.first || now - ts[0] < T ? [] : [ends(q, st.f, w)]), ...D.slice(a.done || 0, end)];
+      const young = [...(now - ts[0] >= T ? [] : [ends(q, st.f, w)]), ...D.slice(end), ...tail].map(d => [d, grow(d), 1]), fresh = [...(a.first || now - ts[0] < T ? [] : [ends(q, st.f, w)]), ...D.slice(a.done || 0, end)];
       a.first = a.first || now - ts[0] >= T; a.done = end;
+      const line = []; // ふくらんでいる途中の丸も、いまの大きさで重なりを数える(細いペン先が、ふくらんだ所の上に濃く出ないように)
+      for (const v of young) { if (v[0][5]) { v[2] = v[1] * v[1]; continue; } const N = line.length; v[2] = share(v[0], v[1], w, j => { if (j < N) return line[N - 1 - j]; const b = D[end - 1 - j + N]; return b && [b, 1, b[6]]; }); line.push(v); }
       for (const on of a.on) {
         const [l, g] = on, at = Math.max(0, (on.n || 0) - 4), b = l.boxOf(g, st, p.slice(at * 2)), all = on.all = on.all ? union([on.all, b]) : b, k = l.dpr;
         on.n = n / 2;
@@ -1077,7 +1095,7 @@ T.ink = (function () {
         c.clearRect(X, Y, ww, hh);
         c.globalAlpha = 1; c.drawImage(M.canvas, X, Y, ww, hh, X, Y, ww, hh);
         c.setTransform(...tf);
-        for (const [d, z] of young) dab(c, d, w, o, z, tf[0]);
+        for (const [d, z, u] of young) dab(c, d, w, o, z, tf[0], u);
         c.setTransform(1, 0, 0, 1, 0, 0);
         c.globalCompositeOperation = 'source-in'; c.globalAlpha = thin(st); c.fillStyle = st.c; c.fillRect(X, Y, ww, hh);
         c.restore();
