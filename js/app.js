@@ -618,12 +618,7 @@
   }
 
   // ペン・消しゴムの窓(選んでいる道具をもう一度押すと出る)。ペンは種類・太さ・不透明度・色、消しゴムは大きさ・消し方
-  const TYPE_SAMPLE = {
-    pen: c => `<path d="M4 14c6-8 10 6 16-2s10 6 16-2" stroke="${c}" stroke-width="2" fill="none" stroke-linecap="round"/>`,
-    marker: c => `<path d="M4 10h32" stroke="${c}" stroke-width="10" opacity=".45"/>`,
-    pencil: c => `<path d="M4 14c6-8 10 6 16-2s10 6 16-2" stroke="${c}" stroke-width="4" fill="none" stroke-dasharray="1 1.6" opacity=".75"/><path d="M4 12c6-8 10 6 16-2s10 6 16-2" stroke="${c}" stroke-width="2" fill="none" stroke-dasharray=".6 2.2" opacity=".5"/>`
-  };
-  const DOT = { pen: [2, 3, 5, 9], marker: [5, 8, 13, 19], pencil: [2.5, 4, 6, 10], eraser: [8, 16, 28] };
+  const DOT = { pen: [2, 3, 5, 9], fountain: [2.5, 4, 6, 10], brush: [4, 6.5, 10, 16], dash: [2, 3, 5, 9], reed: [3, 5, 7, 12], crayon: [4, 6, 9, 14], water: [5, 8, 12, 18], marker: [5, 8, 13, 19], pencil: [2.5, 4, 6, 10], eraser: [8, 16, 28] };
   const NAMES = { pen: ['極細', '細', '中', '太'], eraser: ['小', '中', '大'] };
   const STEPS = { pen: ['xs', 's', 'm', 'l'], eraser: ['s', 'm', 'l'] };
   function closePop() {
@@ -639,13 +634,13 @@
   const trackBg = c => `linear-gradient(to right, transparent, ${c}), repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0/8px 8px`;
   function penHtml() {
     const c = T.ink.conf(), t = c.type, TY = T.ink.TYPES;
-    const ty = k => `<button class="ty${k === t ? ' on' : ''}" data-act="ptype" data-v="${k}" aria-pressed="${k === t}"><svg width="44" height="22" viewBox="0 0 40 20" aria-hidden="true">${TYPE_SAMPLE[k](c.color)}</svg><span class="jp jpc">${TY[k]}</span></button>`;
+    const ty = k => `<button class="ty${k === t ? ' on' : ''}" data-act="ptype" data-v="${k}" aria-pressed="${k === t}"><img src="${T.ink.sample(k, c.color, 52, 22)}" width="52" height="22" alt=""><span class="jp jpc">${TY[k]}</span></button>`;
     const custom = !T.ink.PALETTE.includes(c.color);
     const sw = T.ink.PALETTE.map(x => `<button class="sw${x === c.color ? ' on' : ''}" data-act="pcolor" data-c="${x}" style="background:${x}" aria-label="色 ${x}" aria-pressed="${x === c.color}"></button>`).join('') +
       `<button class="sw add${custom ? ' on' : ''}" data-act="pcustom" aria-label="自分の色を作る"${custom ? ` style="background:${c.color}"` : ''}><span>+</span></button>`;
-    const op = t === 'pen' ? '' : `<h4><span>不透明度</span><span class="mono opv">${c.op[t]}%</span></h4><input class="op" type="range" min="10" max="100" step="5" value="${c.op[t]}" aria-label="不透明度" style="--tr:${trackBg(c.color)}">`;
-    return `<h4><span>種類</span></h4><div class="row">${ty('pen')}${ty('marker')}${ty('pencil')}</div>` +
-      `<h4><span>太さ</span></h4>${sizesHtml(t, c.size[t], c.color)}${op}` +
+    const op = !T.ink.OPACITY[t] ? '' : `<h4><span>不透明度</span><span class="mono opv">${c.op[t]}%</span></h4><input class="op" type="range" min="10" max="100" step="5" value="${c.op[t]}" aria-label="不透明度" style="--tr:${trackBg(c.color)}">`;
+    return `<h4><span>種類</span></h4><div class="tys">${Object.keys(TY).map(ty).join('')}</div>` +
+      `<h4><span>太さ</span></h4>${sizesHtml(t, c.size[t] || 'm', c.color)}${op}` +
       `<h4><span>色</span><span>右下の + で自分の色</span></h4><div class="sws">${sw}</div>`;
   }
   function eraserHtml() {

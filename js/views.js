@@ -51,7 +51,7 @@
   });
   const shape = (k, fill) => `<svg class="evm${fill ? ' fill' : ''}" viewBox="0 0 12 12" aria-hidden="true"><path d="${SHAPE[(k || 0) % SHAPE.length]}"/></svg>`;
   const mark = e => shape(e.k, e.allDay);
-  const evLine = e => `<p class="it" data-act="ev" data-id="${esc(e.id)}"><span class="sg"${e.allDay ? ' role="img" aria-label="終日"' : ''}>${mark(e)}</span><span class="mono tm">${e.allDay ? '' : e.start}</span><span class="tw"><span class="tx">${esc(e.title)}</span></span></p>`;
+  const evLine = e => `<p class="it" data-act="ev" data-id="${esc(e.id)}"><span class="sg"${e.allDay ? ' role="img" aria-label="終日"' : ''}>${mark(e)}</span><span class="tw"><span class="tx">${esc(e.title)}</span>${e.allDay ? '' : `<span class="mono tm">${e.start}</span>`}</span></p>`;
 
   // 画面の下の道具箱(ペン・色・消しゴム・なげなわ・一つ戻る・一つ進む・写真)。どの画面でも、指で拡大しても同じ所に出る
   function dock() {
@@ -96,8 +96,8 @@
     const evs = T.data.eventsOn(d).map(evLine).join('');
     const its = T.data.itemsOn(d).map(itemLine).join('');
     return `<div class="row" data-ink="wr:${d}">` +
-      `<button class="dl${d === c.today ? ' now' : ''}" data-act="day" data-d="${d}" aria-label="${D.getMonth() + 1}月${D.getDate()}日${d === c.today ? '(今日)' : ''}を開く"><span class="dw${red ? ' red' : ''}">${T.DOW[D.getDay()]}</span><span class="dn${red ? ' red' : ''}">${pad(D.getDate())}</span></button>` +
-      `<div class="items" data-act="add" data-d="${d}">${hol ? `<p class="hol"><span class="jp">${hol}</span></p>` : ''}${evs}${its}</div>` +
+      `<button class="dl${d === c.today ? ' now' : ''}${hol ? ' hd' : ''}" data-act="day" data-d="${d}" aria-label="${D.getMonth() + 1}月${D.getDate()}日${d === c.today ? '(今日)' : ''}${hol ? ' ' + hol : ''}を開く"><span class="dw${red ? ' red' : ''}">${T.DOW[D.getDay()]}</span><span class="dn${red ? ' red' : ''}">${pad(D.getDate())}</span>${hol ? `<span class="dh jp${hol.length > 5 ? ' lo' : ''}">${hol}</span>` : ''}</button>` +
+      `<div class="items" data-act="add" data-d="${d}">${evs}${its}</div>` +
       `<span class="more mono" hidden></span></div>`;
   }
   const week = {

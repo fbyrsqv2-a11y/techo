@@ -387,8 +387,10 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .pp::before { content: ''; position: absolute; left: var(--ax, 14px); bottom: -6px; width: 10px; height: 10px; background: var(--paper); border-right: var(--lw) solid var(--ink); border-bottom: var(--lw) solid var(--ink); transform: rotate(45deg); }
 .pp h4 { font: var(--w4) 12px var(--jp); color: var(--g1); margin: 10px 0 6px; display: flex; justify-content: space-between; }
 .pp h4 .mono { font-size: 12.5px; color: var(--ink); }
-.pp .row { display: flex; gap: 6px; align-items: center; }
-.pp .ty { flex: 1; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: var(--lw) solid var(--rule); font-size: 12px; }
+.pp .row { display: flex; gap: 6px; align-items: center; border-top: 0; } /* 週の行(.row)の線は出さない */
+.pp .tys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pp .ty img { display: block; pointer-events: none; }
+.pp .ty { height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: var(--lw) solid var(--rule); font-size: 12px; }
 .pp .ty.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: var(--w6); }
 .pp .sz { width: auto; flex: 1; }
 .pp.er .sz i { background: transparent !important; border: 1.3px solid var(--ink); }
@@ -700,9 +702,12 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .row .dw, .row .dn { position: absolute; left: 0; line-height: 0; white-space: nowrap; }
 .row .dw { top: calc(var(--g, 16px) - .4em - .5px); } .row .dn { top: calc(var(--g, 16px) * 4 - .4em); }
 .row .items { gap: 0; margin-top: calc(var(--g, 16px) * 1.2 - var(--lh) / 2 - 5.4px); }
-.row .it { height: var(--lh); flex-shrink: 0; align-items: center; } .row .hol { height: var(--lh); flex-shrink: 0; line-height: var(--lh); }
+.row .it { height: var(--lh); flex-shrink: 0; align-items: center; }
+/* 祝日: 日付を3目めに上げて、名前を4目め(ほかの日の日付の下の線)に */
+.row .dl.hd .dn { top: calc(var(--g, 16px) * 3 - .4em); } .row .dl.hd.now .dn { font-size: 22px; top: calc(var(--g, 16px) * 2.95 - .4em); } .row .dl.hd.now .dn::before { width: calc(var(--g, 16px) * 2.1); height: calc(var(--g, 16px) * 2.1); margin: calc(var(--g, 16px) * -1.05) 0 0 calc(var(--g, 16px) * -1.05); }
+.row .dh { position: absolute; left: 0; top: calc(var(--g, 16px) * 4 - .4em); line-height: 0; white-space: nowrap; font-size: 10px; color: var(--g1); pointer-events: none; } .row .dh.lo { font-size: 9px; } .row .dl.hd.now .dh { top: calc(var(--g, 16px) * 4.2 - .4em); }
 .row .it .tx, .row .it .tm { line-height: 1.2; }
-.row .more { bottom: calc(var(--g, 16px) * .3); }
+.row .more { bottom: 3.2px; font-size: 10.5px; line-height: .55; } /* 3行目の右端の時刻の下に */
 .row .dl.now .dn { z-index: 0; color: var(--paper) !important; } /* 今日は、数字だけを黒い丸で囲む(ドット2目ぶん。数字の位置はほかの日と同じ) */
 .row .dl.now .dn::before { content: ''; position: absolute; z-index: -1; left: 50%; top: .05em; width: calc(var(--g, 16px) * 2.5); height: calc(var(--g, 16px) * 2.5); margin: calc(var(--g, 16px) * -1.25) 0 0 calc(var(--g, 16px) * -1.25); border-radius: 50%; background: var(--pad); pointer-events: none; }
 /* ===== 表紙の厚み(2026-12-27): 表の板・紙の束(小口)・裏の板 =====
@@ -756,11 +761,24 @@ svg[viewBox="0 0 24 24"] { stroke-width: 1.25; }
 .spread .fold { background: linear-gradient(90deg, var(--fold) .67px, transparent 0); } /* 幅は 1px のまま、見える線だけ細く(ページの位置を動かさないため) */
 .spread.full .pg.L::after { width: 1.34px; left: calc(50% - .67px); }
 .sg .evm { display: block; margin: 0 auto; }
-/* 週: 印は左から4目め(閉じた画面は5目め)、予定もやることも、文字の始まりはその5目右(どちらもドットの列)。時刻はその手前の決まった幅に入る。終日は時刻のところを空ける */
-.single .row { --dc: 5; } .row { --tm: calc(var(--gx, 16px) * 5 - 30px); }
-.row .it .tm { width: var(--tm); position: relative; top: -1px; } .row .sg .evm { position: relative; top: -1px; } /* 時刻と印の上下の真ん中を、予定の名前にそろえる */
+/* 週: 印は左から4目め(閉じた画面は5目め)、予定もやることも、文字の始まりはその2目右(どちらもドットの列)。時刻は行の右端 */
+.single .row { --dc: 5; } .row .it { gap: 0; }
+/* 予定: 名前と時刻を1つの箱に入れて、箱ごと横に .88 倍。時刻は元の幅に戻して、行の右端にそろえる。長い名前は時刻の1目手前で切る */
+.row [data-act=ev] .tw { flex: none; width: calc((100% - var(--gx, 16px) * 2) * 1.1364); display: flex; align-items: center; transform: scaleX(.88); transform-origin: left center; }
+.row [data-act=ev] .tx { flex: 0 1 auto; min-width: 0; width: auto; transform: none; font-size: 12.5px; }
+.row .it .tm { margin-left: auto; padding-left: calc(var(--gx, 16px) * 1.1364); transform: scaleX(1.1364); transform-origin: right center; position: relative; top: -1px; } .row .sg .evm { position: relative; top: -1px; } /* 時刻と印の上下の真ん中を、予定の名前にそろえる */
 .eb .evm { margin-right: 3px; vertical-align: -.02em; } .eb.one .evm { --ms: 9px; }
-.row .it > .sg + .tw { margin-left: calc(var(--tm) + 8px); }
-.row .hol { padding-left: calc(var(--gx, 16px) * 5); }
+.row .it .tw { margin-left: calc(var(--gx, 16px) * 2 - 14px); }
 /* 日: 終日の予定の頭は、下の時間割の予定とそろえる */
 .pb .ad { padding-left: calc(10.8% + 11px); gap: 12px; } /* 印の列を、下の時刻のある予定の印とそろえる */
+/* ===== 選んでいるツール(2026-12-30): 丸いガラス。中は透けて、ふちだけ光る。下にやわらかい影 ===== */
+.dock .tool { position: relative; }
+.dock .tool.on { box-shadow: none; }
+.dock .tool.on::before { content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(58% 30% at 50% 9%, rgba(255,255,255,.85), rgba(255,255,255,0)), radial-gradient(62% 26% at 50% 97%, rgba(255,255,255,1), rgba(255,255,255,0)), linear-gradient(180deg, rgba(0,0,0,.075), rgba(0,0,0,.02) 55%, rgba(255,255,255,.12));
+  -webkit-backdrop-filter: blur(3px) saturate(1.6); backdrop-filter: blur(3px) saturate(1.6);
+  box-shadow: inset 0 0 5px rgba(0,0,0,.13), 0 0 0 .67px rgba(0,0,0,.2), 0 1px 2px rgba(0,0,0,.12), 0 7px 13px -3px rgba(0,0,0,.26); }
+.dock .tool.on::after { content: ''; box-sizing: border-box; position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; padding: 1.3px; border-radius: 50%; pointer-events: none; /* ふちの光(左上と右下) */
+  background: conic-gradient(from 315deg, #fff 0 12%, rgba(255,255,255,.1) 22% 40%, #fff 48% 58%, rgba(255,255,255,.1) 68% 90%, #fff);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+#app.single + .dock .tool.on::before, #app.single + .dock .tool.on::after { width: 36px; height: 36px; margin: -18px; }

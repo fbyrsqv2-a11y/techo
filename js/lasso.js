@@ -69,7 +69,7 @@ T.lasso = (function () {
   function bounds(it, R) {
     const g = R.get(it.key); if (!g) return null;
     if (it.kind === 'img') { const p = it.o; return [g.ox + p.x * g.k, g.oy + p.y * g.k, g.ox + (p.x + p.w) * g.k, g.oy + (p.y + p.h) * g.k]; }
-    const p = it.o.p, hw = (it.o.w || 2) * g.k / 2;
+    const p = it.o.p, hw = (it.o.f ? T.ink.girth(it.o) : it.o.w || 2) * g.k / 2;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < p.length; i += 2) { const x = g.ox + p[i] * g.k, y = g.oy + p[i + 1] * g.k; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     return [x0 - hw, y0 - hw, x1 + hw, y1 + hw];
@@ -481,7 +481,7 @@ T.lasso = (function () {
         if (x >= x0 && x <= x0 + im.w * g.k && y >= y0 && y <= y0 + im.h * g.k) return im.lk;
       }
       for (const st of (peekInk(key) || [])) if (st.lk) {
-        const p = st.p, r = 12 + (st.w || 2) * g.k / 2;
+        const p = st.p, r = 12 + (st.f ? T.ink.girth(st) : st.w || 2) * g.k / 2;
         for (let i = 0; i < p.length; i += 2) if (Math.hypot(g.ox + p[i] * g.k - x, g.oy + p[i + 1] * g.k - y) <= r) return st.lk;
       }
     }

@@ -1,7 +1,7 @@
 /* 共通の小さな道具(日付・文字・アイコン) */
 'use strict';
 const T = window.T = {};
-T.VERSION = '0.9.31';
+T.VERSION = '0.9.32';
 
 // 画面の状態。view = month | week | day | todo | year、cal = 最後に見た暦の画面、date = 表示の基準日('YYYY-MM-DD')
 T.state = { view: 'week', cal: 'week', date: '', side: 'L', tool: 'pen', memo: 0, mode: 'spread' };
@@ -46,6 +46,12 @@ T.icon = {
   redo: svg(18, 1.6, '<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>'),
   pen: svg(16, 1.6, '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>'),
   tpen: svg(21, 1.6, '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>'),
+  fountain: svg(21, 1.6, '<path d="M12 21l-4.6-8.2L10 4h4l2.6 8.8z"/><path d="M12 21v-6.6"/><circle cx="12" cy="12.6" r="1.5"/>'),
+  brush: svg(21, 1.6, '<path d="M19.5 3.5L11 12"/><path d="M11 12c-3-1-5.2 1-5.2 3.6 0 2-1 3.4-2.3 4.4 4.6 1 9.4-1 9.4-5 0-1.4-.8-2.4-1.9-3z" fill="currentColor"/>'),
+  dash: svg(21, 1.6, '<path d="M9 15l1-3 7.5-7.5 2 2L12 14z"/><path d="M3 19.5h4M10 19.5h4M17 19.5h4"/>'),
+  reed: svg(21, 1.6, '<path d="M20.5 3.5L10 14"/><path d="M12.6 7.6l3.8 3.8-6 7.4-5.2-5.2z"/><path d="M5.2 13.6L3 21l7.4-2.2z" fill="currentColor"/>'),
+  crayon: svg(21, 1.6, '<path d="M8.2 8.5L10.6 3h2.8l2.4 5.5z" fill="currentColor"/><path d="M8.2 8.5h7.6V21H8.2z"/><path d="M8.2 12h7.6M8.2 17.5h7.6"/>'),
+  water: svg(21, 1.6, '<path d="M20 3l-7.6 7.6"/><path d="M12.4 10.6l2 2-2 2-4-4 2-2z"/><path d="M6.2 13.2c-1.6 2-2.4 3.2-2.4 4.5a2.4 2.4 0 0 0 4.8 0c0-1.3-.8-2.5-2.4-4.5z" fill="currentColor"/><path d="M12 20.5h8"/>'),
   marker: svg(21, 1.6, '<path d="M7 17l-2 3h5l1-2"/><path d="M8 16l8-11 4 3-8 11z"/><path d="M8 16l4 3"/>'),
   pencil: svg(21, 1.6, '<path d="M4 20l1.5-5L16 4.5l3.5 3.5L9 18.5z"/><path d="M5.5 15l3.5 3.5"/><path d="M4 20l2.2-.7-1.5-1.5z" fill="currentColor"/>'),
   close: svg(18, 1.6, '<path d="M6 6l12 12M18 6L6 18"/>'),
