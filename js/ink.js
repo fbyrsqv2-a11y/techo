@@ -251,7 +251,7 @@ T.ink = (function () {
   }
   // 1本分の丸。両端には、はじめに置いた分・離すときの分を1つずつ足す(ごく短い線・点も見えるように)
   const spots = new WeakMap(), ends = (p, f, w, last) => { const i = last ? p.length / 2 - 1 : 0; return [p[2 * i], p[2 * i + 1], w / 200 * (f[i] === undefined ? f[f.length - 1] : f[i]), last ? 7 : 3, i, 0.14, 1]; };
-  const dotsOf = st => byLine(spots, st, () => [ends(st.p, st.f, st.w), ...dabs(seed(st.p, st.f, st.w, st.q), st.p, st.f, st.w).D, ends(st.p, st.f, st.w, true)]);
+  const dotsOf = st => byLine(spots, st, () => { const [p, f] = unfold(st.p, st.f); return [ends(p, f, st.w), ...dabs(seed(p, f, st.w, st.q), p, f, st.w).D, ends(p, f, st.w, true)]; });
   // 丸の絵(濃さだけ)。ふちは紙の目のようにざらつき、中にも細かいむらがある。12 通りを、大きい絵と小さい絵で持つ
   const BLOTS = 12, RIM = 1.08, FULL = 0.6; // RIM: ふちのはみ出しの分、絵は丸より大きい。FULL: 絵の中の平らな所の濃さ
   const blots = [96, 40].map(N => ({ N, cv: null }));
@@ -670,6 +670,71 @@ T.ink = (function () {
   }
 
   const spill = on => { if (on.M) { on.M.canvas.width = on.M.canvas.height = 0; on.M = null; } }; // 水彩の、ためた絵を捨てる(大きさを 0 にすると、Safari もすぐメモリを返す)
+  /* 折りたたみを取り除く。iPhone は、まとめて渡すペンの点に、前に渡した点をもう一度入れたり、順番を前後させたりすることがある。
+     そのままつなぐと線が「進む→戻る→進む」と折りたたまれ、半透明の水彩では、そこだけ3回塗られて等間隔のしま模様になる(v0.9.35 まで)。
+     手では、1点だけ大きく戻ってまた進む動きはできないので、それを目印にする。ほんとうに折り返した線は、戻りつづけるので残る。
+     1点ずつ add に渡すと、残す点を out に足す(戻った点は、次の点で決まるまで hold で待つ)。again(q): 前に通った点とぴったり同じか */
+  const BACK = 2; // これより大きく戻ったら疑う(px)
+  function unfolder(again) {
+    let B = null, u = null, len = 0, was = null, hold = null, skip = 0; // B: 最後に残した点、u・len: そこへ来た向きと長さ、was: その1つ前の様子
+    const take = (q, out) => {
+      const d = B && Math.hypot(q[0] - B[0], q[1] - B[1]);
+      was = [B, u, len];
+      if (d > 0.3) { u = [(q[0] - B[0]) / d, (q[1] - B[1]) / d]; len = d; }
+      B = q; out.push(q);
+    };
+    const add = (q, out) => {
+      if (skip) { // 折りたたみの中: B を通りすぎるまで捨てる
+        const x = q[0] - B[0], y = q[1] - B[1], on = x * u[0] + y * u[1];
+        if (on <= 0.2 && Math.hypot(x, y) < skip) return;
+        skip = 0; take(q, out); return;
+      }
+      if (hold) {
+        const c = hold, x = q[0] - c[0], y = q[1] - c[1], d = Math.hypot(x, y);
+        if (d < 0.05) return;
+        hold = null;
+        if (x * u[0] + y * u[1] > 0.5 * d) { // また進んだ: 折りたたみ
+          const back = Math.hypot(c[0] - B[0], c[1] - B[1]);
+          if (len > back * 0.8 && len > d * 1.6 && was[0] && out[out.length - 1] === B) { out.pop(); [B, u, len] = was; take(c, out); add(q, out); return; } // B のほうが、先に来すぎた点
+          skip = back * 1.3 + 2; add(q, out); return;
+        }
+        take(c, out); add(q, out); return; // ほんとうの折り返し
+      }
+      const x = B ? q[0] - B[0] : 0, y = B ? q[1] - B[1] : 0, d = Math.hypot(x, y);
+      if (u && d > 0.3 && x * u[0] + y * u[1] < -0.6 * d && (d > BACK || (again && again(q)))) { hold = q; return; }
+      take(q, out);
+    };
+    return { add, held: () => hold, end: out => { if (hold) { take(hold, out); hold = null; } } };
+  }
+  // もう書いてある線の折りたたみを、描くときに伸ばす(データはそのまま)。[点の列, 太さの列]
+  function unfold(p, f) {
+    const n = p.length / 2, out = [], seen = (q, k = q[2]) => { for (let j = k - 1; j >= 0 && j > k - 25; j--) if (p[2 * j] === q[0] && p[2 * j + 1] === q[1]) return true; return false; }, U = unfolder(seen);
+    if (n < 4) return [p, f];
+    for (let i = 0; i < n; i++) U.add([p[2 * i], p[2 * i + 1], i], out);
+    U.end(out);
+    return out.length === n ? [p, f] : [out.flatMap(q => [q[0], q[1]]), f && out.map(q => f[q[2]])];
+  }
+  // まとめて届いた点を、時刻の順に。もう受け取った点は捨てる。a.old: 受け取った点 [時刻, x, y]
+  function inOrder(a, e, list) {
+    let l = (list && list.length ? [...list] : [e]).map(ev => [ev.timeStamp || e.timeStamp, ev.clientX, ev.clientY, ev]);
+    const old = a.old = a.old || [], N = old.length, same = (p, q) => p[1] === q[1] && p[2] === q[2], last = N ? old[N - 1][0] : -Infinity;
+    if (l.some(q => q[0] !== l[0][0])) l.sort((p, q) => p[0] - q[0]); // 順番の前後
+    else if (l.length > 2 && same(l[0], l[l.length - 1])) l.shift(); // いちばん新しい点が、先頭にも入っている
+    l = l.filter((q, i) => q[0] > last || (q[0] === last && !same(q, old[N - 1]))).filter((q, i, m) => !i || !same(q, m[i - 1]));
+    for (let k = N - 1; l.length && k >= 0 && k > N - 40; k--) { // 時刻で分からないとき: 前と同じ並びなら捨てる
+      if (!same(old[k], l[0])) continue;
+      let m = 1;
+      while (m < l.length && k + m < N && same(old[k + m], l[m])) m++;
+      if (k + m === N || m === l.length) { l = l.slice(m); break; }
+    }
+    if (!l.length && !old.slice(-40).some(q => same(q, [0, e.clientX, e.clientY]))) l = [[Math.max(last, e.timeStamp), e.clientX, e.clientY, e]]; // 時刻がおかしくても、書けなくならないように
+    old.push(...l);
+    if (old.length > 80) old.splice(0, old.length - 80);
+    const out = [];
+    a.un = a.un || unfolder();
+    for (const q of l) a.un.add([q[1], q[2], q[3]], out);
+    return out.map(q => q[2]);
+  }
   class Layer {
     constructor(page, opt = {}) {
       this.page = page;
@@ -933,6 +998,7 @@ T.ink = (function () {
       a.on = [[this, a.g, 0], ...this.mirrors(a.g.key).map(m => [...m, 0])]; // 3つめ: ページのキャンバスに移し終えた点の数
       a.tr = [[e.timeStamp, e.clientX, e.clientY]];
       a.raw = a.st.p.slice(0, 2);
+      a.un = unfolder(); a.un.add([e.clientX, e.clientY, e], []);
     }
     move(e) {
       const a = this.a;
@@ -948,7 +1014,7 @@ T.ink = (function () {
       this.see();
       const at = ev => [(ev[0] - this.r.left) / this.z, (ev[1] - this.r.top) / this.z];
       const list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
-      for (const ev of (list && list.length ? list : [e])) {
+      for (const ev of (a.erase ? list && list.length ? list : [e] : inOrder(a, e, list))) {
         const x = (ev.clientX - this.r.left) / this.z, y = (ev.clientY - this.r.top) / this.z;
         if (a.erase) { // 前の位置から今の位置まで、4px ごとに消す(速く動かしても取りこぼさない)
           const n = Math.max(1, Math.ceil(Math.hypot(x - a.lx, y - a.ly) / 4));
@@ -1136,7 +1202,8 @@ T.ink = (function () {
       if (e.pointerType === 'pen') T.app.penTick();
       if (a.st) this.see();
       const z = a.tr && a.tr[a.tr.length - 1]; // 離した所まで(最後の知らせのあとに進んだ分)
-      if (z && Math.hypot(e.clientX - z[1], e.clientY - z[2]) < 20) a.raw = [((e.clientX - this.r.left) / this.z - a.g.x) / a.g.s, ((e.clientY - this.r.top) / this.z - a.g.y) / a.g.s];
+      const h = a.un && a.un.held(); // 戻ったところで離した: 待たせていた点も見る
+      if (z && Math.min(Math.hypot(e.clientX - z[1], e.clientY - z[2]), h ? Math.hypot(e.clientX - h[0], e.clientY - h[1]) : Infinity) < 20) a.raw = [((e.clientX - this.r.left) / this.z - a.g.x) / a.g.s, ((e.clientY - this.r.top) / this.z - a.g.y) / a.g.s];
       this.finish();
     }
     // 2本指の拡大が始まった: 指で書きかけた線は捨てる
@@ -1617,5 +1684,5 @@ T.ink = (function () {
     return samples.get(key);
   }
 
-  return { sample, girth, refit, Layer, forPics, homes, markOld, oldYear, keptYear, fit, rim, undo, redo, can, writing, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _swell: SWELL, _live: () => [...layers].find(l => l.a), _draw: strokeOn, _cut: cut, _ahead: ahead };
+  return { sample, girth, refit, Layer, forPics, homes, markOld, oldYear, keptYear, fit, rim, undo, redo, can, writing, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _swell: SWELL, _unfold: unfold, _live: () => [...layers].find(l => l.a), _draw: strokeOn, _cut: cut, _ahead: ahead };
 })();
