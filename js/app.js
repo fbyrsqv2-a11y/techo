@@ -15,6 +15,7 @@
     penTick(first) { lastPen = performance.now(); if (first) noticePen(); },
     penActive(ms = 700) { const t = performance.now() - lastPen; return t < ms || (t < 10000 && T.ink.writing()); }, // ペンを置いたまま止めている間も
     turning: () => !!tn,
+    pages, dropPage,
     fitLog: () => fitLog(),
     safeR: () => safeR(),
     page() { return full() || (S.mode === 'single' && S.side === 'L') ? pgL : pgR; },
@@ -368,7 +369,8 @@
     await Promise.all(keys.map(k => T.store.get('ink:' + k, [])).concat(T.pics.preload(T.ink.forPics(keys))));
     if (my !== tok) return;
     const sig = S.view + '|' + keys.join(',');
-    if (sig !== lastKeys) { T.ink.clearUndo(); T.pics.purge(); lastKeys = sig; setZoom(1, 0, 0); } // ほかのページへ行ったら拡大を戻す
+    if (sig !== lastKeys) { if (!keepUndo) { T.ink.clearUndo(); purgePages(); T.pics.purge(); } lastKeys = sig; setZoom(1, 0, 0); } // ほかのページへ行ったら拡大を戻す
+    keepUndo = false;
     const c = { single: S.mode === 'single', today: T.today() };
     shownDay = c.today;
     if (S.view === 'month' || S.view === 'week' || S.view === 'day') S.cal = S.view;
@@ -393,6 +395,61 @@
     const r = shownRange();
     if (r) T.google.ensure(r[0], r[1]);
     lookAhead();
+  }
+
+  /* ---------- メモのページ(年・週・日のメモ、メモ帳) ---------- */
+  // base: 'nw:日付' など。メモ帳は ''。keys: いま見ているページと、その後ろのページの保存先
+  function pages(base) {
+    if (!base) return { n: T.data.memos.length, at: S.memo, keys: ['memo:' + T.data.memos[S.memo]] };
+    const n = T.data.npages[base] || 1, at = Math.min((S.npi || {})[base] || 0, n - 1), keys = [];
+    for (let j = at; j < n; j++) keys.push(j ? `${base}~${j + 1}` : base);
+    return { n, at, keys };
+  }
+  const pageAt = (base, i) => (base ? { npi: Object.assign({}, S.npi, { [base]: i }), side: 'R' } : { memo: i, side: 'R' });
+  // ‹ › と「＋ ページ」: 指でめくるときと同じ動きで、となりのページへ。続けて押したら、前の動きをすぐ終わらせて次へ
+  let pageQ = Promise.resolve();
+  function pageTurn(base, dir, last) {
+    if (tn && tn.ending) { tn.fast = true; tn.mo.jump(); }
+    pageQ = pageQ.then(async () => {
+      const p = pages(base), i = last ? p.n - 1 : p.at + dir;
+      if (i < 0 || i >= p.n || i === p.at) return;
+      const to = pageAt(base, i);
+      if (!(await T.app.turn(dir, to))) go(to); // 拡大しているときなどは、めくらずに
+    }).catch(() => {});
+    return pageQ;
+  }
+  // いま見ているページを消す。後ろのページは前に詰める。「一つ戻る」で戻せる(ほかのページへ移るまで)
+  let keepUndo = false, gone = []; // gone: 消したメモ帳のページ(戻せなくなったら、中身を消す)
+  async function dropPage(base) {
+    const D = T.data, p = pages(base), i = p.at, n = p.n;
+    if (n < 2) return;
+    await Promise.all(p.keys.flatMap(k => [T.store.get('ink:' + k, []), T.store.get('img:' + k, [])]));
+    const get = k => T.store.peek(k) || [], ids = D.memos.slice(), v = p.keys.map(k => [get('ink:' + k), get('img:' + k)]), at = Math.min(i, n - 2);
+    const put = was => { // was: 消す前の形に戻す
+      if (base) {
+        const list = was ? v : v.slice(1).concat([[[], []]]);
+        p.keys.forEach((k, j) => { T.store.set('ink:' + k, list[j][0]); T.store.set('img:' + k, list[j][1]); });
+        T.ink.refit(p.keys);
+        D.npages[base] = was ? n : n - 1;
+        D.savePages();
+      } else { D.memos = was ? ids.slice() : ids.filter((q, j) => j !== i); D.saveMemos(); }
+      keepUndo = true;
+      Object.assign(S, pageAt(base, was ? i : at));
+      render();
+    };
+    if (base) T.pics.toss(p.keys[0], v[0][1].map(q => q.id)); else gone.push(ids[i]);
+    let was = false;
+    put(false);
+    T.ink.pushUndo({ t: 'fn', fn() { was = !was; put(was); } });
+    T.toast('ページを消しました(「一つ戻る」で戻せます)');
+  }
+  function purgePages() {
+    for (const id of gone.splice(0)) {
+      if (T.data.memos.includes(id)) continue;
+      (T.store.peek('img:memo:' + id) || []).forEach(q => T.store.set('pic:' + q.id, undefined));
+      T.store.set('ink:memo:' + id, undefined);
+      T.store.set('img:memo:' + id, undefined);
+    }
   }
 
   // 閉じた画面: 月の数字は横に送る。いまの月(TODO・MEMO)が見えていなければ、見える所まで送る
@@ -1038,26 +1095,22 @@
       case 'memoAdd':
         T.data.memos.push(T.uid());
         T.data.saveMemos();
-        go({ memo: T.data.memos.length - 1, side: 'R' });
+        pageTurn('', 1, true);
         T.toast(`メモ帳のページを足しました(${T.data.memos.length}ページ)`);
         break;
       case 'npAdd': { // 年・週・日のメモ欄にページを足して、そのページへ
         const b = el.dataset.b, n = (T.data.npages[b] || 1) + 1;
         T.data.npages[b] = n;
         T.data.savePages();
-        S.npi = Object.assign({}, S.npi, { [b]: n - 1 });
-        go({ side: 'R' });
+        pageTurn(b, 1, true);
         T.toast(`メモのページを足しました(${n}ページ)`);
         break;
       }
-      case 'npPrev': case 'npNext': {
-        const b = el.dataset.b;
-        S.npi = Object.assign({}, S.npi, { [b]: Math.max(0, ((S.npi || {})[b] || 0) + (el.dataset.act === 'npNext' ? 1 : -1)) });
-        go({});
-        break;
-      }
-      case 'memoPrev': go({ memo: S.memo - 1 }); break;
-      case 'memoNext': go({ memo: S.memo + 1 }); break;
+      case 'npPrev': case 'memoPrev': pageTurn(el.dataset.b || '', -1); break;
+      case 'npNext': case 'memoNext': pageTurn(el.dataset.b || '', 1); break;
+      case 'pageDel': T.sheets.page(el.dataset.b); break;
+      case 'bkGo': T.sheets.exportBackup(); break;
+      case 'bkLater': T.sheets.later(); break;
     }
   }
 
@@ -1162,7 +1215,7 @@
   }
   // 画面の状態を一時だけ変えて f を呼ぶ
   function as(to, f) {
-    const was = { date: S.date, side: S.side, memo: S.memo };
+    const was = { date: S.date, side: S.side, memo: S.memo, npi: S.npi };
     Object.assign(S, to);
     try { return f(); } finally { Object.assign(S, was); }
   }
@@ -1210,13 +1263,14 @@
   }
   const ahead = {}; // 裏で用意したページ { 1: 次, -1: 前 }
   const toss = o => { if (o) for (const k of ['front', 'back', 'under']) if (o[k]) o[k].querySelectorAll('canvas').forEach(c => { c.width = c.height = 0; }); }; // キャンバスのメモリをすぐ返す
-  async function prepare(dir) {
-    const to = target(dir);
+  async function prepare(dir, own) { // own: 行き先を決めてめくるとき(メモのページ)
+    const to = own || target(dir);
     if (!to) return null;
     const keys = as(to, () => T.views[S.view].keys());
     const ks = T.ink.forPics(keys), loaded = keys.every(k => T.store.peek('ink:' + k) !== undefined) && ks.every(k => T.store.peek('img:' + k) !== undefined);
     if (!loaded) await Promise.all(keys.map(k => T.store.get('ink:' + k, [])).concat(T.pics.preload(ks)));
     await T.pics.warm(ks);
+    if (own) return Object.assign(build(dir, to), { to });
     if (JSON.stringify(to) !== JSON.stringify(target(dir))) return null; // 待つ間に画面が変わった
     const st = as(to, () => [S.mode, S.view, S.date, S.side, S.memo]);
     const sig = JSON.stringify([st, devicePixelRatio, pgL.offsetWidth, pgL.offsetHeight, T.today(), T.google.label().txt, keys, ['items', 'events', 'memos', 'npages', 'gcal'].concat(...keys.map(k => ['ink:' + k, 'img:' + k])).map(T.store.ver)]);
@@ -1236,9 +1290,9 @@
   }
 
   let tn = null; // めくっているページ
-  async function turnBegin(dir, y0) {
+  async function turnBegin(dir, y0, own) {
     if (tn && tn.ending) { tn.fast = true; tn.mo.jump(); await tn.done; } // 前のめくりの終わりぎわ: すぐ終わらせて続ける
-    if (tn || Z.k > 1 || !target(dir)) return null;
+    if (tn || Z.k > 1 || !(own || target(dir))) return null;
     const single = S.mode === 'single', wide = full(); // wide = 見開きで1枚(月): 真ん中の折り目を軸にめくる
     closePop();
     if (T.lasso) T.lasso.clear();
@@ -1247,10 +1301,10 @@
     t.mo = motion((p, dy) => turnShow(t, p, dy));
     t.mo.hold(true);
     t.ready = (async () => {
-      const o = await prepare(dir);
+      const o = await prepare(dir, own);
       if (tn !== t) return false;
       if (!o) { turnDrop(); return false; }
-      ahead[dir] = null;
+      if (!own) ahead[dir] = null;
       t.o = o;
       t.to = o.to;
       const pg = single ? T.app.page() : dir > 0 && !wide ? pgR : pgL, r = pg.getBoundingClientRect(), vr = vp.getBoundingClientRect();
@@ -1363,7 +1417,7 @@
     t.over();
     if (t.again) render();
   }
-  T.app.turn = async dir => { if (await turnBegin(dir)) await turnEnd(true); }; // ボタンなどから(テストでも使う)
+  T.app.turn = async (dir, own) => { if (!(await turnBegin(dir, undefined, own))) return false; await turnEnd(true); return true; }; // ボタンなどから(テストでも使う)。own: 行き先
 
   function bindSwipe() {
     let sw = null;
@@ -1495,9 +1549,10 @@
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
       T.google.wake();
+      T.sheets.remind();
       if (T.today() !== shownDay) render();
     });
-    addEventListener('online', () => { if (T.google.info().status === 'err') T.google.wake(true); });
+    addEventListener('online', () => { T.google.flush(); if (T.google.info().status === 'err') T.google.wake(true); });
     if (document.fonts) {
       document.fonts.ready.then(relayout);
       document.fonts.addEventListener('loadingdone', () => relayout());
@@ -1505,6 +1560,7 @@
     T.google.wake(); // つないでいれば、10分以上たっていたら読みなおす(終わったら描きなおす)
     await render();
     booted();
+    T.sheets.remind();
     later(); // 起動の途中で縮んでいたとき
     keepFresh();
     window.__techoReady = true;

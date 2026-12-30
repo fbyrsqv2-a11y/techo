@@ -319,6 +319,8 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .npg { display: flex; align-items: center; white-space: nowrap; }
 .npg .mono { font-size: 13px; color: var(--g1); }
 .nh .npg { margin: 0 -8px -6px auto; }
+.pgd { width: 36px; height: 36px; margin: 0 -9px -7px auto; display: flex; align-items: center; justify-content: center; color: var(--g1); }
+.single .nh .npg + .pgd { width: 40px; margin: 0 -4px -4px 0; } /* メモのページを消す */
 .tool { width: 40px; height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--ink); border-radius: 50%; }
 .dotc { width: 16px; height: 16px; border-radius: 50%; }
 .dotc.k { background: var(--ink); color: var(--ink); }
@@ -494,6 +496,7 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .f input[type=text] { flex: 1; }
 .f input[type=date] { flex: 1; }
 .f input::placeholder { color: #B5B5B5; }
+.f select { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink); background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23666' stroke-width='1.4'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5'/%3E%3C/svg%3E") right 4px center no-repeat; border: 0; border-radius: 0; outline: none; padding: 8px 22px 8px 0; -webkit-appearance: none; appearance: none; text-overflow: ellipsis; }
 .f .dash { color: var(--g1); }
 .seg { display: flex; border: var(--lw) solid var(--ink); }
 .seg button { height: 32px; padding: 0 12px; font-size: 13px; }
@@ -522,6 +525,9 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
   font-size: 13px; line-height: 1.5; opacity: 0; transition: opacity .2s; pointer-events: none;
 }
 .toast.on { opacity: 1; }
+/* バックアップの声かけ(下の列のすぐ上) */
+.bkn { position: fixed; left: calc((100% - env(safe-area-inset-right)) / 2); bottom: calc(var(--bar) + 10px); transform: translateX(-50%); z-index: 19; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - env(safe-area-inset-right) - 16px); padding: 8px 8px 8px 14px; background: var(--paper); border: var(--lw) solid var(--ink); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, .14); font-size: 13px; white-space: nowrap; }
+.bkn .btn:first-of-type { margin-left: 6px; }
 
 /* ---------- 貼った写真(線の下。位置は js/pics.js が幅に対する % で入れる) ---------- */
 .pb [data-ink] { position: relative; }

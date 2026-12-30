@@ -1,7 +1,7 @@
 /* 共通の小さな道具(日付・文字・アイコン) */
 'use strict';
 const T = window.T = {};
-T.VERSION = '0.9.30';
+T.VERSION = '0.9.31';
 
 // 画面の状態。view = month | week | day | todo | year、cal = 最後に見た暦の画面、date = 表示の基準日('YYYY-MM-DD')
 T.state = { view: 'week', cal: 'week', date: '', side: 'L', tool: 'pen', memo: 0, mode: 'spread' };
@@ -49,5 +49,6 @@ T.icon = {
   marker: svg(21, 1.6, '<path d="M7 17l-2 3h5l1-2"/><path d="M8 16l8-11 4 3-8 11z"/><path d="M8 16l4 3"/>'),
   pencil: svg(21, 1.6, '<path d="M4 20l1.5-5L16 4.5l3.5 3.5L9 18.5z"/><path d="M5.5 15l3.5 3.5"/><path d="M4 20l2.2-.7-1.5-1.5z" fill="currentColor"/>'),
   close: svg(18, 1.6, '<path d="M6 6l12 12M18 6L6 18"/>'),
+  trash: svg(17, 1.5, '<path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.8 12.2h9.4L17.5 7M10.3 10.5v5.5M13.7 10.5v5.5"/>'),
   photo: svg(19, 1.6, '<rect x="3" y="5" width="18" height="14" rx="1.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="M21 15.5l-5-5L7 19"/>')
 };

@@ -92,6 +92,7 @@ T.pics = (function () {
       }
     });
   }
+  const toss = (key, ids) => ids.forEach(id => trash.push({ key, id })); // ページごと消した写真
   // 元に戻せなくなった(画面が変わった)ので、外した写真のデータを消す
   function purge() {
     while (trash.length) {
@@ -314,5 +315,5 @@ T.pics = (function () {
   document.addEventListener('dragover', dragover);
   document.addEventListener('drop', drop);
 
-  return { letGo: pinchAbort, warm, image, preload, render, renderAll, purge, pick, del, add, deselect, shrink, isImage };
+  return { toss, letGo: pinchAbort, warm, image, preload, render, renderAll, purge, pick, del, add, deselect, shrink, isImage };
 })();

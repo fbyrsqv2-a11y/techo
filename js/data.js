@@ -7,7 +7,7 @@ T.data = {
   async load() {
     let st = await T.store.get('settings', null);
     if (!st) { // はじめて開いたとき
-      st = { v: 1, fingerDraw: true, penSeen: false, sample: true, sampleBase: T.weekStart(T.today()) };
+      st = { v: 1, startAt: Date.now(), fingerDraw: true, penSeen: false, sample: true, sampleBase: T.weekStart(T.today()) };
       T.store.set('settings', st);
       T.store.set('items', T.sample.items(st.sampleBase));
       T.store.set('events', []);

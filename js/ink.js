@@ -137,6 +137,16 @@ T.ink = (function () {
     }
     return b;
   }
+  // 描いた線が届く四角。曲線は点の少し外へふくらむので(pull)、点を囲む四角より大きい。描きなおす・切り抜く範囲にはこちらを使う
+  const rcCache = new WeakMap();
+  function reach(st) {
+    const b = bbox(st), p = st.p, was = rcCache.get(st);
+    if (was && was.b === b) return was.r;
+    const r = b.slice(0, 4);
+    for (let i = 2; i < p.length - 2; i += 2) { const q = pull(p, i); r[0] = Math.min(r[0], q[0]); r[1] = Math.min(r[1], q[1]); r[2] = Math.max(r[2], q[0]); r[3] = Math.max(r[3], q[1]); }
+    rcCache.set(st, { b, r });
+    return r;
+  }
   function near(st, x, y, r) {
     r += (st.w || 0) / 2; // 線の太さの分も当たる
     const b = bbox(st), p = st.p;
@@ -462,8 +472,8 @@ T.ink = (function () {
     }
     // 線が占める四角(ページの中の位置)。p: 線の点(省くと線の全部)
     boxOf(g, st, p) {
-      let b = p ? [Infinity, Infinity, -Infinity, -Infinity] : bbox(st);
-      if (p) for (let i = 0; i < p.length; i += 2) { b[0] = Math.min(b[0], p[i]); b[1] = Math.min(b[1], p[i + 1]); b[2] = Math.max(b[2], p[i]); b[3] = Math.max(b[3], p[i + 1]); }
+      let b = p ? [Infinity, Infinity, -Infinity, -Infinity] : reach(st);
+      if (p) for (let i = 0; i < p.length; i += 2) { const q = pull(p, i); b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }
       const m = (st.w || 1) * 0.6 * g.s + 2;
       return [g.x + b[0] * g.s - m, g.y + b[1] * g.s - m, g.x + b[2] * g.s + m, g.y + b[3] * g.s + m];
     }
@@ -650,7 +660,7 @@ T.ink = (function () {
       const a = this.a, st = a.st, q = st.p, n = q.length;
       const p = q.concat(Math.hypot(a.raw[0] - q[n - 2], a.raw[1] - q[n - 1]) > 0.3 ? a.raw : [], more);
       for (const on of a.on) {
-        const [l, g] = on, box = () => l.boxOf(g, st, on[2] ? p.slice(on[2] * 2 - 2) : p);
+        const [l, g] = on, box = () => l.boxOf(g, st, on[2] ? p.slice(Math.max(0, on[2] * 2 - 4)) : p); // 1つ手前から(pull はとなりの点も見る)
         l.wipeLive();
         let b = box();
         if (!l.shows(b)) continue; // となりのページにかからない所は描かない
@@ -794,7 +804,7 @@ T.ink = (function () {
       const arr = T.store.peek('ink:' + key);
       if (!arr || !arr.length || !s) continue;
       for (const st of arr) {
-        const q = bbox(st), m = (st.w || 1) * s + 2;
+        const q = reach(st), m = (st.w || 1) * s + 2;
         const bx = [x + q[0] * s - m, y + q[1] * s - m, x + q[2] * s + m, y + q[3] * s + m];
         if (bx[2] < x0 || bx[0] > x1 || bx[3] < 0 || bx[1] > H) continue;
         for (const i of [0, 1]) { box[i] = Math.min(box[i], bx[i]); box[i + 2] = Math.max(box[i + 2], bx[i + 2]); }
@@ -971,6 +981,7 @@ T.ink = (function () {
     T.store.set(N22, new22);
   }
   const kept = new Map(); // いちど縮めた場所は、手帳を開いている間はそのまま(消すたびに大きさが変わらないように)
+  const refit = keys => keys.forEach(k => { kept.delete('spread' + k); kept.delete('single' + k); }); // ページの中身を入れかえたとき
   function fit(...pages) {
     const mode = T.state.mode, old = T.store.peek(OLD) || {}, now = (T.store.peek(NOW) || {}).mr || {}, last = T.store.peek(N22) || {};
     for (const pg of pages) {
@@ -1110,5 +1121,5 @@ T.ink = (function () {
     return `<svg class="inkt" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" width="${w}" height="${h}" role="img" aria-label="手書き">${ink.p.map(st => `<path d="${d(st.p)}" stroke="${st.c}"${st.o !== undefined ? ` stroke-opacity="${st.o}"` : ''}/>`).join('')}</svg>`;
   }
 
-  return { Layer, forPics, homes, markOld, oldYear, keptYear, fit, rim, undo, redo, can, writing, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut, _ahead: ahead };
+  return { refit, Layer, forPics, homes, markOld, oldYear, keptYear, fit, rim, undo, redo, can, writing, pushUndo, clearUndo, relayoutAll, redrawAll, pageLayers, dropFinger, stamp, svg, conf, COLORS, SIZES, PALETTE, TYPES, OPACITY, _cut: cut, _ahead: ahead };
 })();

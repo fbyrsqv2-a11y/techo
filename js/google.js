@@ -1,7 +1,8 @@
-/* Googleカレンダー連携(読むだけ・複数のアカウント)
+/* Googleカレンダー連携(複数のアカウント)
    アカウントごとに、その Google アカウントに置いた Apps Script(app/google/Code.gs)を中継にして、予定を読む。
    - つなぐ: 中継の URL に a=pair を送ると、最初の1台にだけ合言葉(key)が返る
    - 読む: a=events に合言葉と範囲(ミリ秒)を付けて送る
+   - 書く: 手帳の「＋ 予定」で入れた予定だけ。足す・直す・消すを POST で送る(中継 v4)。届くまでは手帳の中に持ち、つながったら送る
    - 中継の URL と合言葉(gconf)・読んだ予定(gcal)は、この端末の中だけ。バックアップには入れない */
 'use strict';
 T.google = (function () {
@@ -57,11 +58,11 @@ T.google = (function () {
   }
 
   /* ---------- 通信 ---------- */
-  async function call(url, params) {
-    const u = url + '?' + new URLSearchParams(params).toString();
+  async function call(url, params, body) { // body: 書き込みのとき(名前などが URL に残らないように、本文で送る)
+    const u = params ? url + '?' + new URLSearchParams(params).toString() : url;
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), opt.timeout);
     let res;
-    try { res = await fetch(u, { cache: 'no-store', credentials: 'omit', signal: ac.signal }); }
+    try { res = await fetch(u, Object.assign({ cache: 'no-store', credentials: 'omit', signal: ac.signal }, body ? { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) } : {})); }
     catch (e) { throw ac.signal.aborted ? 'timeout' : 'net'; }
     finally { clearTimeout(tm); }
     if (!res.ok) throw 'http';
@@ -81,6 +82,16 @@ T.google = (function () {
     bad: '中継から思わない返事が来ました。中継のコードが最新か確かめてください。'
   };
   const msgOf = e => MSG[e] || MSG.bad;
+  const WMSG = { // 書き込めなかったとき
+    net: 'Google に届きませんでした(圏外など)。',
+    timeout: 'Google の返事が来ませんでした。',
+    cal: 'このカレンダーには書き込めません。',
+    noapi: '中継に「Google Calendar API」のサービスがありません。Apps Script の左の「サービス」から追加してください。',
+    unknown: '中継のコードが前の版です。最新に貼りかえてください。',
+    none: 'この予定は、Google のほうで消されています。',
+    error: 'Google が受け付けませんでした。'
+  };
+  const wmsgOf = e => WMSG[e] || msgOf(e);
 
 
   // アカウントを足す(1つめも同じ)
@@ -172,10 +183,11 @@ T.google = (function () {
     return busy;
   }
 
-  // 読めたら入れて、画面に出す
-  function put(a, cals, evs, from, to, only) {
+  // 読めたら入れて、画面に出す。t0: 頼んだ時刻(そのあとに手帳から書いた分は、古い返事で戻さない)
+  function put(a, cals, evs, from, to, only, t0) {
     const before = sig();
     store(a, cals, evs, from, to, only);
+    edits.forEach(x => { if (x.acct === a.id && x.at >= t0) apply(x); });
     cache.at = Date.now();
     saveCache();
     changed(sig() !== before);
@@ -221,7 +233,7 @@ T.google = (function () {
             continue;
           }
           first = false;
-          put(a, cals, parseEvents([c], r.events), q[0], q[1], new Set([c.id]));
+          put(a, cals, parseEvents([c], r.events), q[0], q[1], new Set([c.id]), t0);
         }
       }
       gotPiece(p);
@@ -232,10 +244,10 @@ T.google = (function () {
   async function readAll(a, ps, gotPiece, monthly, ver, fast) {
     for (const p of ps) {
       for (const q of monthly ? months(p) : [p]) {
-        const r = await call(a.url, { a: 'events', k: a.key, from: ms(q[0]), to: ms(T.addDays(q[1], 1)) });
+        const t0 = Date.now(), r = await call(a.url, { a: 'events', k: a.key, from: ms(q[0]), to: ms(T.addDays(q[1], 1)) });
         if (!r || !r.ok) throw r && r.err === 'key' ? 'key' : 'bad';
         const cals = parseCals(a, r.cals);
-        put(a, cals, parseEvents(cals, r.events), q[0], q[1], null);
+        put(a, cals, parseEvents(cals, r.events), q[0], q[1], null, t0);
         Object.assign(cache.accts[a.id], { read: null, ver, fast }); // 全部読んだ
       }
       gotPiece(p);
@@ -252,7 +264,8 @@ T.google = (function () {
   function parseCals(a, list) {
     const cals = (list || []).map(c => ({
       id: String(c.id), name: c.primary ? 'メインのカレンダー' : String(c.name || ''), color: calColor(c.color),
-      def: c.selected !== false && !c.hidden && !HOLIDAY.test(c.id), holiday: HOLIDAY.test(c.id), err: !!c.err
+      def: c.selected !== false && !c.hidden && !HOLIDAY.test(c.id), holiday: HOLIDAY.test(c.id), err: !!c.err, main: !!c.primary,
+      h: String(c.h || ''), w: !!(c.w && c.h) // 書き込むときの宛先・書き込めるか(中継 v4)
     }));
     // アカウントの名前は、メインのカレンダーの ID(= メールアドレス)
     const pri = (list || []).find(c => c.primary);
@@ -273,6 +286,7 @@ T.google = (function () {
         Object.assign(o, { allDay: false, date: T.ymd(s0), end: T.ymd(last), start: hm(s0), endTime });
       } else continue;
       o.id = 'g:' + e.id + '@' + (e.s || e.d);
+      if (e.m) o.mid = String(e.m); // 手帳で入れた予定(手帳から直せる・消せる)
       evs.push(o);
     }
     return evs;
@@ -308,7 +322,82 @@ T.google = (function () {
   // 手帳を開いたとき・戻ったとき
   function wake(force) {
     if (!on()) return;
+    flush();
     if (force || !cache || Date.now() - (cache.full || 0) > STALE) sync();
+  }
+
+  /* ---------- 書く ----------
+     手帳の「＋ 予定」で入れた予定だけを、足す・直す・消す。
+     足すとき: まず手帳の中(T.data.events)に入れて画面に出し、送り先を send に持たせる。Google に届いたら手帳の中の分を外し、Google の予定として出す。
+     届かなければ手帳の中に残り、次に開いたとき・つながったときにまた送る(番号が同じなので、2つにはならない) */
+  const rid = () => 'techo' + Array.from(crypto.getRandomValues(new Uint8Array(26)), n => (n % 32).toString(32)).join('');
+  const calOf = (acct, cal) => { const c = cache && cache.accts && cache.accts[acct]; return (c && c.cals.find(k => k.id === cal)) || null; };
+  // 送り先にできるカレンダー(表示していて、書き込めるもの)
+  function targets() {
+    const out = [];
+    accts().forEach((a, i) => { const c = cache && cache.accts && cache.accts[a.id]; if (c) c.cals.forEach(k => { if (k.w && isOn(a, k)) out.push({ to: a.id + '|' + k.id, acct: a.id, cal: k.id, name: k.name, main: k.main, label: labelOf(a, i), k: num(k.color) }); }); });
+    return out;
+  }
+  const at = (d, hm) => { const D = T.parse(d); D.setMinutes(T.toMin(hm)); return D.getTime(); };
+  const bodyOf = v => Object.assign({ t: v.title }, v.allDay ? { d: v.date } : { s: at(v.date, v.start), f: at(v.date, v.endTime) });
+  async function write(acct, a, cal, id, body) {
+    const x = accts().find(q => q.id === acct), c = calOf(acct, cal);
+    if (!x || !c || !c.w) throw 'cal';
+    const r = await call(x.url, null, Object.assign({ a, k: x.key, c: c.h, id }, body));
+    if (!r || !r.ok) throw (r && r.err) || 'bad';
+    return { c, e: r.e ? parseEvents([c], [Object.assign(r.e, { c: 0 })])[0] : null };
+  }
+  const edits = []; // 手帳から書いた分 { acct, mid, o(なければ消した), at }
+  function apply(x) { const c = cache.accts[x.acct]; if (c) c.events = c.events.filter(e => e.mid !== x.mid).concat(x.o || []); }
+  function wrote(acct, mid, o) {
+    const x = { acct, mid, o, at: Date.now() };
+    edits.push(x);
+    if (edits.length > 50) edits.shift();
+    apply(x);
+    saveCache();
+    changed(true);
+  }
+  const waiting = () => T.data.events.filter(e => e.send);
+  let sending = null;
+  // 送り待ちの予定を送る。返事: 送れなかった理由(全部送れたら '')
+  function flush() {
+    if (sending) return sending;
+    if (!on() || !waiting().length) return Promise.resolve('');
+    sending = (async () => {
+      const tried = new Set();
+      let bad = '';
+      for (let ev; (ev = waiting().find(e => !tried.has(e.send)));) {
+        const s = ev.send;
+        tried.add(s);
+        try { await sendOne(ev, s); } catch (e) { bad = s.err = typeof e === 'string' ? e : 'bad'; T.data.saveEvents(); }
+      }
+      sending = null;
+      changed(false);
+      return bad;
+    })();
+    changed(false);
+    return sending;
+  }
+  async function sendOne(ev, s) {
+    const body = () => Object.assign(bodyOf(ev), { n: ev.note || '' }), still = () => T.data.events.includes(ev) && ev.send === s;
+    for (;;) {
+      const b = body();
+      let r = null;
+      try { r = await write(s.acct, s.made ? 'set' : 'add', s.cal, s.id, b); } catch (e) { if (!(s.made && e === 'none')) throw e; } // 届いたあとに、Google のほうで消された
+      s.made = true;
+      while (T.sheets.editing(ev)) await new Promise(res => setTimeout(res, 300)); // カードで直している間は待つ
+      if (!still()) { await write(s.acct, 'del', s.cal, s.id); return; } // 送っている間に、手帳で消した・送り先を変えた
+      if (r && JSON.stringify(body()) !== JSON.stringify(b)) continue; // 送っている間に直した
+      T.data.events.splice(T.data.events.indexOf(ev), 1);
+      T.data.saveEvents();
+      wrote(s.acct, s.id, r && r.e);
+      return;
+    }
+  }
+  // Google に入っている、手帳で入れた予定を直す(v がなければ消す)。だめなら理由を投げる
+  async function change(e, v) {
+    const r = await write(e.aid, v ? 'set' : 'del', e.cal, e.mid, v && Object.assign(bodyOf(v), v.note !== e.note ? { n: v.note } : {})); // メモは、変えたときだけ送る(Google で書いた改行などをくずさない)
+    wrote(e.aid, e.mid, r.e);
   }
 
   /* ---------- 画面へ ---------- */
@@ -366,7 +455,7 @@ T.google = (function () {
         const k = cal[e.cal];
         if (!k || !isOn(a, k) || seen.has(e.id)) continue;
         seen.add(e.id);
-        list.push(Object.assign({}, e, { k: num(e.color || k.color), color: e.color || k.color, calColor: k.color, calName: k.name, acct: labelOf(a, i) }));
+        list.push(Object.assign({}, e, { k: num(e.color || k.color), color: e.color || k.color, calColor: k.color, calName: k.name, acct: labelOf(a, i), aid: a.id, can: !!(e.mid && k.w) }));
       }
     });
     memo = { v: ver, list };
@@ -391,6 +480,8 @@ T.google = (function () {
     const s = status();
     if (s === 'off') return { txt: '未接続', cls: '', aria: '設定(Googleカレンダー: 未接続)' };
     if (s === 'busy') return { txt: '読込中', cls: 'busy', aria: '設定(Googleカレンダー: 読み込み中)' };
+    const n = waiting().length;
+    if (s !== 'err' && n) return { txt: '↑' + n, cls: 'busy', aria: `設定(Googleカレンダー: 送り待ちの予定 ${n}件)` };
     if (s === 'err') return { txt: '!', cls: 'err', aria: '設定(Googleカレンダー: 読み込めないアカウントがあります)' };
     return { txt: '✓', cls: 'ok', aria: '設定(Googleカレンダー: つながっています)' };
   }
@@ -399,6 +490,7 @@ T.google = (function () {
     const bad = accts().map(a => st[a.id]).find(s => s && s.status === 'err'); // 全体の理由 = 読めない最初のアカウントの理由
     return {
     marks: now.map(c => ({ color: c, k: num(c) })).sort((x, y) => x.k - y.k),
+    wait: waiting().map(e => (e.send.err ? wmsgOf(e.send.err) : '')),
     status: status(), at: cache ? cache.at : 0, errCode: bad ? bad.errCode : '', error: bad ? bad.error : '',
     accts: accts().map((a, i) => {
       const s = st[a.id] || { status: 'ok', errCode: '', error: '' }, c = cache && cache.accts && cache.accts[a.id];
@@ -407,5 +499,5 @@ T.google = (function () {
     };
   };
 
-  return { load, on, connect, disconnect, sync, ensure, wake, setCal, events, label, info, onChange, calColor, EV_COLOR, PRIVATE: [CONF, CACHE], _opt: opt };
+  return { targets, rid, flush, change, wmsgOf, load, on, connect, disconnect, sync, ensure, wake, setCal, events, label, info, onChange, calColor, EV_COLOR, PRIVATE: [CONF, CACHE], _opt: opt };
 })();

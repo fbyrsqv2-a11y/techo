@@ -84,7 +84,9 @@
   function notes(c, o) {
     if (NP[T.state.view]) o.key = pkey(NP[T.state.view]());
     const nav = c.single ? pager() : '';
-    return `<div class="nh"><span class="mono nt">${o.title || 'NOTES'}</span>${c.single && o.sub ? `<span class="mono ns">${o.sub}</span>` : ''}${o.title ? `<span class="jp nl0">${o.label}</span>` : ''}${nav}</div>` +
+    const n = T.app.pages(NP[T.state.view] ? NP[T.state.view]() : '').n;
+    const del = n > 1 ? `<button class="pgd" data-act="pageDel" data-b="${NP[T.state.view] ? NP[T.state.view]() : ''}" aria-label="このメモのページを消す">${T.icon.trash}</button>` : '';
+    return `<div class="nh"><span class="mono nt">${o.title || 'NOTES'}</span>${c.single && o.sub ? `<span class="mono ns">${o.sub}</span>` : ''}${o.title ? `<span class="jp nl0">${o.label}</span>` : ''}${nav}${del}</div>` +
       `<div class="notes" data-ink="${o.key}" data-free></div>`;
   }
 
