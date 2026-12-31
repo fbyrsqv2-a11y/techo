@@ -262,7 +262,9 @@ T.sheets = (function () {
   const CODE_URL = 'https://github.com/fbyrsqv2-a11y/techo/blob/main/google/Code.gs';
   const stamp = ms => { const d = new Date(ms); return `${T.pad(d.getMonth() + 1)}/${T.pad(d.getDate())} ${T.pad(d.getHours())}:${T.pad(d.getMinutes())}`; };
   function googleSteps(g, first) {
-    return `<div class="steps"><div class="sh2 jp">${first ? 'つなぎ方' : '別のアカウントのつなぎ方'}(パソコンで10分ほど)</div><ol>` +
+    return `<div class="hov"><div class="sh2 jp">ほかの手帳でつないでいるとき</div><p class="note-txt">そちらの設定で「引き継ぎをコピー」を押してから、ここを押します。「ペースト」と出たら、それも押してください。</p>` +
+      `<button class="btn wide" data-act="sh-g-paste"${g.busy ? ' disabled' : ''}><span class="jp jpc">${g.busy === 'pm' ? 'つないでいます…' : '引き継ぎを貼る'}</span></button>${g.pm ? `<p class="note-txt warn-txt">${esc(g.pm)}</p>` : ''}</div>` +
+      `<div class="steps"><div class="sh2 jp">${first ? 'つなぎ方' : '別のアカウントのつなぎ方'}(パソコンで10分ほど)</div><ol>` +
       `<li>パソコンのブラウザで、${first ? '' : '<b>つなぎたいアカウントに切り替えて</b>'} <b class="mono">script.google.com</b> を開き、「新しいプロジェクト」</li>` +
       `<li>中のコードを消して手帳のコードを貼り、保存<a class="lnk" href="${CODE_URL}" target="_blank" rel="noopener">コードを開く ↗</a></li>` +
       `<li>左の「サービス」の「＋」→「Google Calendar API」→「追加」(速く読めます。手帳から予定を入れるのにも要ります)</li>` +
@@ -271,8 +273,8 @@ T.sheets = (function () {
       `<li>出てきた「ウェブアプリ」の URL を、この iPhone に送る(メールなど)</li></ol></div>` +
       `<div class="f"><span class="k jp">URL</span><input type="url" name="gurl" value="${esc(g.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></div>` +
       (g.msg ? `<p class="note-txt warn-txt">${esc(g.msg)}</p>` : '') +
-      (first ? `<button class="btn wide solid" data-act="sh-g-connect"${g.busy ? ' disabled' : ''}><span class="jp jpc">${g.busy ? 'つないでいます…' : 'つなぐ'}</span></button>`
-        : `<div class="row2"><button class="btn" data-act="sh-g-add-off"${g.busy ? ' disabled' : ''}><span class="jp jpc">やめる</span></button><button class="btn solid" data-act="sh-g-connect"${g.busy ? ' disabled' : ''}><span class="jp jpc">${g.busy ? 'つないでいます…' : 'つなぐ'}</span></button></div>`);
+      (first ? `<button class="btn wide solid" data-act="sh-g-connect"${g.busy ? ' disabled' : ''}><span class="jp jpc">${g.busy === 'msg' ? 'つないでいます…' : 'つなぐ'}</span></button>`
+        : `<div class="row2"><button class="btn" data-act="sh-g-add-off"${g.busy ? ' disabled' : ''}><span class="jp jpc">やめる</span></button><button class="btn solid" data-act="sh-g-connect"${g.busy ? ' disabled' : ''}><span class="jp jpc">${g.busy === 'msg' ? 'つないでいます…' : 'つなぐ'}</span></button></div>`);
   }
   function googleHtml(g) {
     const G = T.google, i = G.info();
@@ -308,6 +310,9 @@ T.sheets = (function () {
       (i.marks.length ? `<div class="mkl" role="img" aria-label="色と印の対応">${i.marks.map(m => `<span><i style="background:${esc(m.color)}"></i>${T.views.shape(m.k, true)}</span>`).join('')}</div>` : '') +
       i.accts.map(acc).join('') +
       (g.adding ? `<div class="acc">${googleSteps(g, false)}</div>` : `<button class="btn wide" data-act="sh-g-add"><span class="jp jpc">＋ 別のアカウントを追加</span></button>`) +
+      `<div class="hov"><div class="sh2 jp">ほかの手帳へ引き継ぐ</div><p class="note-txt">ホーム画面のアイコンを足し直したときや、iPhone を替えたときに。新しい手帳のこの場所で「引き継ぎを貼る」を押すと、${n}つのアカウントがそのままつながります。</p>` +
+      `<button class="btn wide" data-act="sh-g-copy"><span class="jp jpc">引き継ぎをコピー</span></button>` +
+      (g.cm ? `<p class="note-txt${g.code ? ' warn-txt' : ''}">${g.cm}</p>` : '') + (g.code ? `<div class="f"><span class="k jp">引き継ぎ</span><input type="text" name="gcode" value="${esc(g.code)}" readonly></div>` : '') + `</div>` +
       `</div>`;
   }
 
@@ -323,7 +328,7 @@ T.sheets = (function () {
   function settings() {
     const st = T.data.settings;
     let armed = false, el, pending = null;
-    const g = { url: '', msg: '', busy: false, adding: false, armed: '' };
+    const g = { url: '', msg: '', pm: '', cm: '', code: '', busy: '', adding: false, armed: '' }; // busy: つないでいる所(msg = URL の欄 / pm = 引き継ぎ)
     const html = () => hd('SETTINGS', '設定') + googleHtml(g) +
       `<div class="set">${chk('sh-finger', st.fingerDraw, 'メモのページで指でも書く')}<p class="note-txt">Apple Pencil を使うときはオフがおすすめです(指はページめくりなどの操作だけになります)。</p></div>` +
       `<div class="set"><div class="k2 jp">線の先読み</div><div class="pick">${[['off', 'なし'], ['short', '短い'], ['long', '長い']].map(([v, n]) => { const on = (st.penLead || 'short') === v; return `<button data-act="sh-lead" data-v="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}"><span class="jp jpc">${n}</span></button>`; }).join('')}</div><p class="note-txt">ペンの少し先まで線を伸ばして、遅れて見えるのを補います。長いほど遅れは減りますが、離したときに線の先が引っこみやすくなります。</p></div>` +
@@ -335,7 +340,7 @@ T.sheets = (function () {
       `<div class="set"><div class="k2 jp">サンプル</div>` + (st.sample
         ? `<button class="btn wide${armed ? ' warn' : ''}" data-act="sh-sample-off"><span class="jp jpc">${armed ? 'もう一度押すと消します' : 'サンプルの予定とやることを消す'}</span></button>`
         : `<button class="btn wide" data-act="sh-sample-on"><span class="jp jpc">サンプルを表示する</span></button>`) + `</div>` +
-      `<div class="set"><div class="k2 jp">バックアップ</div><p class="note-txt">手書き・やること・予定をファイルに書き出します。iPhone を替えるときや、念のための控えに。</p>` +
+      `<div class="set"><div class="k2 jp">バックアップ</div><p class="note-txt">手書き・やること・予定をファイルに書き出します。iPhone を替えるときや、念のための控えに。Google カレンダーのつながりは入りません(「引き継ぎをコピー」で移します)。</p>` +
         `<p class="note-txt bkl">最後に書き出した日 <span class="mono">${st.backupAt ? stamp(st.backupAt) : '—'}</span></p>` +
       (pending
         ? `<p class="note-txt warn-txt">「${esc(pending.name)}」を読み込むと、いまのデータはすべて置きかわります。</p><div class="row2"><button class="btn" data-act="sh-import-cancel"><span class="jp jpc">やめる</span></button><button class="btn warn" data-act="sh-import-go"><span class="jp jpc">置きかえて読み込む</span></button></div>`
@@ -353,23 +358,46 @@ T.sheets = (function () {
     const connect = async () => {
       redraw();
       if (!g.url.trim()) { g.msg = 'URL を貼ってください。'; redraw(); return; }
-      g.busy = true; g.msg = ''; redraw();
+      join(g.url, 'msg');
+    };
+    const join = async (raw, at) => { // at: うまくいかないときの言葉を出す所
+      const link = T.google.linkOf(raw);
+      g.busy = at; g.msg = g.pm = ''; redraw();
       try {
-        const ok = await T.google.connect(g.url);
+        const ok = await T.google.connect(raw);
         g.url = '';
         g.adding = false;
         requestAnimationFrame(() => { const l = el.querySelectorAll('.acc'); if (l.length) l[l.length - 1].scrollIntoView({ block: 'nearest' }); }); // つないだアカウントを見せる
-        T.toast(ok ? 'つながりました。予定を読み込みました' : 'つながりました。予定はまだ読み込めていません(あとでもう一度)', 3500);
-      } catch (e) { g.msg = typeof e === 'string' ? e : 'つなげませんでした。'; }
-      g.busy = false;
+        T.toast((link ? `${link.a.length}つのアカウントを引き継ぎました。` : 'つながりました。') + (ok ? '予定を読み込みました' : '予定はまだ読み込めていません(あとでもう一度)'), 3500);
+      } catch (e) { g[at] = typeof e === 'string' ? e : 'つなげませんでした。'; }
+      g.busy = '';
       if (cur && cur.el === el) redraw();
+    };
+    // 引き継ぎを貼る。iPhone は、読む前に「ペースト」の札を出す
+    const paste = async () => {
+      let s = '';
+      try { s = await navigator.clipboard.readText(); } catch (e) { g.pm = '貼り付けられませんでした。下の「URL」の欄を長押しして貼り、「つなぐ」を押してください。'; redraw(); return; }
+      const l = T.google.linkOf(s);
+      if (!l) { g.pm = 'コピーされているのは、引き継ぎの文字ではありません。もとの手帳の設定で「引き継ぎをコピー」を押してから、もう一度押してください。'; redraw(); return; }
+      const done = join(s, 'pm');
+      if (l.a.length) navigator.clipboard.writeText('引き継ぎ済み').catch(() => {}); // 合言葉をコピーしたままにしない
+      await done;
+    };
+    const copy = async () => {
+      const s = T.google.handover();
+      g.code = ''; g.cm = 'コピーしました。予定を読むための合言葉が入っているので、メールや LINE などには貼らないでください。';
+      try { await navigator.clipboard.writeText(s); } catch (e) { g.code = s; g.cm = 'コピーできませんでした。下の文字を長押しして「すべてを選択」→「コピー」を押してください。合言葉が入っているので、メールや LINE などには貼らないでください。'; }
+      redraw();
+      el.querySelector('[data-act=sh-g-copy]').scrollIntoView({ block: 'nearest' });
     };
     const onAct = async (a, btn) => {
       if (a !== 'sh-g-off') g.armed = '';
       if (a === 'sh-g-connect') connect();
+      else if (a === 'sh-g-paste') paste();
+      else if (a === 'sh-g-copy') copy();
       else if (a === 'sh-g-sync') T.google.sync();
-      else if (a === 'sh-g-add') { g.adding = true; g.msg = ''; redraw(); const u = el.querySelector('[name=gurl]'); if (u) u.scrollIntoView({ block: 'nearest' }); }
-      else if (a === 'sh-g-add-off') { g.adding = false; g.msg = ''; g.url = ''; el.innerHTML = html(); mini(); }
+      else if (a === 'sh-g-add') { g.adding = true; g.msg = g.pm = ''; redraw(); const u = el.querySelector('[name=gurl]'); if (u) u.scrollIntoView({ block: 'nearest' }); }
+      else if (a === 'sh-g-add-off') { g.adding = false; g.msg = g.pm = ''; g.url = ''; el.innerHTML = html(); mini(); }
       else if (a === 'sh-g-cal') {
         const ac = T.google.info().accts.find(x => x.id === btn.dataset.acct), c = ac && ac.cals.find(x => x.id === btn.dataset.id);
         if (c) T.google.setCal(ac.id, c.id, !c.on);

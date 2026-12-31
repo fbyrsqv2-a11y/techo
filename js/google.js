@@ -3,7 +3,8 @@
    - つなぐ: 中継の URL に a=pair を送ると、最初の1台にだけ合言葉(key)が返る
    - 読む: a=events に合言葉と範囲(ミリ秒)を付けて送る
    - 書く: 手帳の「＋ 予定」で入れた予定だけ。足す・直す・消すを POST で送る(中継 v4)。届くまでは手帳の中に持ち、つながったら送る
-   - 中継の URL と合言葉(gconf)・読んだ予定(gcal)は、この端末の中だけ。バックアップには入れない */
+   - 中継の URL と合言葉(gconf)・読んだ予定(gcal)は、この端末の中だけ。バックアップには入れない
+   - ほかの手帳(足し直したアイコン・替えた iPhone)へは、「引き継ぎ」の文字をコピーして貼る */
 'use strict';
 T.google = (function () {
   const CONF = 'gconf', CACHE = 'gcal';
@@ -72,7 +73,9 @@ T.google = (function () {
   const MSG = {
     url: 'URL の形がちがいます。「https://script.google.com/macros/s/…/exec」をそのまま貼ってください。',
     dev: '「…/dev」で終わる URL ではなく、「ウェブアプリ」の「…/exec」で終わる URL を貼ってください。',
-    paired: 'この中継は、もうほかの端末とつながっています。Apps Script の画面で「reset」を実行してから、もう一度つないでください。',
+    paired: 'この中継は、もうほかの手帳とつながっています。そちらの設定で「引き継ぎをコピー」を押し、ここで「引き継ぎを貼る」を押してください。そちらがもうないときは、Apps Script の画面で「reset」を実行してから、もう一度つないでください。',
+    cut: '引き継ぎの文字が途中で切れています。もう一度「引き継ぎをコピー」からやり直してください。',
+    linked: 'この引き継ぎのアカウントは、もうつながっています。',
     net: '中継に届きませんでした。圏外でないか、公開の設定(アクセスできるユーザー「全員」)を確かめてください。',
     timeout: 'Google の返事が来ませんでした(予定やカレンダーが多いと時間がかかります)。少しおいて「もう一度読み込む」を押してください。',
     http: '中継が見つかりませんでした。URL と、デプロイが残っているかを確かめてください。',
@@ -94,8 +97,53 @@ T.google = (function () {
   const wmsgOf = e => WMSG[e] || msgOf(e);
 
 
-  // アカウントを足す(1つめも同じ)
+  /* ---------- 引き継ぎ ----------
+     中身は、中継の URL・合言葉・カレンダーの選び方・色と印の対応。合言葉と同じ扱いなので、控えのファイルには入れない。
+     id も同じにする(送り待ちの予定と、前に選んだ登録先が、id でアカウントを覚えているため) */
+  const sum = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h.toString(36); };
+  function handover() {
+    if (!on()) return '';
+    const s = JSON.stringify({ a: accts().map(a => [a.id, a.url, a.key, a.label, a.sel || {}]), mc: conf.mc || {} });
+    const b = btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return 'techo-link-1.' + b + '.' + sum(b);
+  }
+  // 貼った文字を読む。引き継ぎの文字でなければ null。途中で切れていたら、アカウントは0
+  function linkOf(raw) {
+    const s = String(raw || '').replace(/\s+/g, '');
+    if (!s.includes('techo-link-')) return null;
+    const m = s.match(/techo-link-1\.([\w-]+)\.([0-9a-z]+)/), pick = (o, f) => Object.fromEntries(Object.entries(o || {}).filter(f));
+    if (!m || sum(m[1]) !== m[2]) return { a: [], mc: {} };
+    try {
+      const j = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+      return {
+        a: j.a.filter(([id, url, key]) => /^a\w+$/.test(id) && RE.test(url) && /^\w{32,}$/.test(key)).map(([id, url, key, label, sel]) => ({ id, url, key, label: String(label || ''), sel: pick(sel, ([, v]) => typeof v === 'boolean') })),
+        mc: pick(j.mc, ([k, v]) => hex(k) && Number.isInteger(v) && v >= 0 && v < T.views.SHAPES)
+      };
+    } catch (e) { return { a: [], mc: {} }; }
+  }
+  async function takeover(raw) {
+    const l = linkOf(raw);
+    if (!l.a.length) throw msgOf('cut');
+    const add = l.a.filter(a => !accts().some(x => x.url === a.url && x.key === a.key));
+    if (!add.length) throw msgOf('linked');
+    if (!conf) conf = { accts: [] };
+    for (const a of add) {
+      const old = conf.accts.find(x => x.url === a.url);
+      if (old) { old.key = a.key; delete st[old.id]; } // 同じ中継の、新しい合言葉
+      else conf.accts.push(Object.assign(a, conf.accts.some(x => x.id === a.id) ? { id: 'a' + T.uid() } : {}));
+    }
+    conf.mc = Object.assign({}, l.mc, conf.mc);
+    saveConf();
+    if (cache) cache.full = 0;
+    await sync();
+    changed(true);
+    flush(); // 控えから読み込んだ、送り待ちの予定
+    return status() !== 'err';
+  }
+
+  // アカウントを足す(1つめも同じ)。引き継ぎの文字も受け取る
   async function connect(raw) {
+    if (linkOf(raw)) return takeover(raw);
     const url = String(raw || '').trim().replace(/[?#].*$/, '');
     if (/\/dev$/.test(url)) throw msgOf('dev');
     if (!RE.test(url)) throw msgOf('url');
@@ -499,5 +547,5 @@ T.google = (function () {
     };
   };
 
-  return { targets, rid, flush, change, wmsgOf, load, on, connect, disconnect, sync, ensure, wake, setCal, events, label, info, onChange, calColor, EV_COLOR, PRIVATE: [CONF, CACHE], _opt: opt };
+  return { targets, rid, flush, change, wmsgOf, load, on, connect, handover, linkOf, disconnect, sync, ensure, wake, setCal, events, label, info, onChange, calColor, EV_COLOR, PRIVATE: [CONF, CACHE], _opt: opt };
 })();

@@ -568,6 +568,8 @@ button.sg { padding: 3px 6px; margin: -3px -6px; width: 26px; }
 .gs.on::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); margin-right: 6px; vertical-align: 1px; }
 .gs.err { color: var(--red); }
 .sh2 { font-size: 12px; color: var(--g1); margin: 8px 0 2px; }
+.hov { margin-top: 12px; padding-top: 4px; border-top: var(--lw) solid var(--rule2); }
+.hov + .steps { margin-top: 12px; padding-top: 4px; border-top: var(--lw) solid var(--rule2); }
 .steps ol { margin: 0; padding-left: 0; list-style: none; counter-reset: s; }
 .steps li { counter-increment: s; position: relative; padding: 3px 0 3px 24px; font-size: 12.5px; line-height: 1.6; }
 .steps li::before { content: counter(s); position: absolute; left: 0; top: 5px; width: 16px; height: 16px; border: var(--lw) solid var(--ink); border-radius: 50%; font: var(--w5) 10.5px/15px var(--mono); text-align: center; }
